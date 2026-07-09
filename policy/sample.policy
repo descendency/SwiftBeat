@@ -1,0 +1,69 @@
+# Sample SwiftBeat policy script.
+#
+# Handlers bind to semantic events (http_request, dns_request,
+# ssl_established, connection_state_remove). A bare field name is true
+# when the field is set; !field means it is absent. `notice <note>
+# <message>;` raises a notice, stamped automatically with the
+# connection UID and endpoints.
+#
+#   swiftbeat notice -r capture.pcap --policy policy/sample.policy
+
+event http_request {
+    # Admin paths reached without a User-Agent look automated.
+    if uri contains "/admin" && !user_agent {
+        notice "HTTP::Admin_NoUA" "admin path requested without a User-Agent";
+    }
+
+    # Surface server errors.
+    if status_code >= 500 {
+        notice "HTTP::Server_Error" "origin returned a 5xx";
+    }
+}
+
+event ssl_established {
+    # A handshake with no SNI is unusual for ordinary browsing.
+    if !server_name {
+        notice "SSL::No_SNI" "TLS handshake offered no SNI";
+    }
+
+    # Certificate facts arrive with TLS <= 1.2 handshakes (phase 21).
+    if self_signed {
+        notice "SSL::Self_Signed_Cert" "server presented a self-signed certificate";
+    }
+    if cert_expired {
+        notice "SSL::Expired_Cert" "server certificate is outside its validity window";
+    }
+}
+
+event dns_request {
+    # Bursts of NXDOMAIN from one source can indicate DGA malware or a
+    # misconfiguration. dns_request now carries qtype/rcode/answers.
+    if rcode == "NXDOMAIN" {
+        count @nxdomain[id.orig_h];
+        if @nxdomain[id.orig_h] >= 10 {
+            notice "DNS::Excessive_NXDOMAIN" "many NXDOMAIN answers from one source";
+        }
+    }
+}
+
+event connection_state_remove {
+    # Connections that never completed the handshake (SYN only).
+    if conn_state == "S0" {
+        notice "Conn::Half_Open" "connection attempt with no response";
+
+        # Track half-open attempts per source; flag a likely scan once a
+        # single source accumulates several. State persists across events;
+        # @scans is a table keyed by the originator address.
+        count @scans[id.orig_h];
+        if @scans[id.orig_h] >= 5 {
+            notice "Scan::Address_Scan" "many half-open connections from one source";
+        }
+    }
+}
+
+event file_hash {
+    # Flag downloads of executable content over HTTP.
+    if mime_type == "application/x-dosexec" || mime_type == "application/x-executable" {
+        notice "Files::Executable_Download" "an executable file was transferred over HTTP";
+    }
+}

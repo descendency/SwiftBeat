@@ -1,0 +1,75 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "SwiftBeat",
+    platforms: [
+        // Match SwiftPacket's floor: macOS 13 gives us modern Swift
+        // Concurrency and Swift Testing without back-deployment work.
+        .macOS(.v13)
+    ],
+    products: [
+        // The reusable engine: flows, reassembly, analyzers (later phases).
+        .library(name: "SwiftBeatCore", targets: ["SwiftBeatCore"]),
+        // The detection engine: rule language and (later) matching.
+        .library(name: "SwiftBeatDetect", targets: ["SwiftBeatDetect"]),
+        // The command-line daemon.
+        .executable(name: "swiftbeat", targets: ["swiftbeat"]),
+    ],
+    dependencies: [
+        // SwiftPacket has no tagged release yet, so track main for now.
+        // Once a 0.1.0 tag exists, pin it:
+        //   .package(url: "https://github.com/descendency/SwiftPacket.git", exact: "0.1.0")
+        .package(url: "https://github.com/descendency/SwiftPacket.git", branch: "main"),
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
+        // File hashing (files framework). On Apple platforms the system
+        // CryptoKit is used; on Linux swift-crypto provides the same API
+        // under `import Crypto` — the same split SwiftPacket uses.
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+    ],
+    targets: [
+        // Core engine. Everything testable lives here; the executable
+        // stays a thin shell around it.
+        .target(
+            name: "SwiftBeatCore",
+            dependencies: [
+                .product(name: "SwiftPacket", package: "SwiftPacket"),
+                .product(
+                    name: "Crypto", package: "swift-crypto",
+                    condition: .when(platforms: [.linux])),
+            ]
+        ),
+        .executableTarget(
+            name: "swiftbeat",
+            dependencies: [
+                "SwiftBeatCore",
+                "SwiftBeatDetect",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ]
+        ),
+        // The detection engine. Phase 7 is the rule language (model +
+        // parser); later phases add matching against SwiftBeatCore's
+        // packets and transactions, which is why it depends on core.
+        .target(
+            name: "SwiftBeatDetect",
+            dependencies: ["SwiftBeatCore"]
+        ),
+        // Tests use Swift Testing (@Test / #expect), matching SwiftPacket.
+        // SwiftPacket is declared explicitly because BootstrapTests
+        // imports it directly for the linkage smoke test.
+        .testTarget(
+            name: "SwiftBeatCoreTests",
+            dependencies: [
+                "SwiftBeatCore",
+                .product(name: "SwiftPacket", package: "SwiftPacket"),
+            ]
+        ),
+        .testTarget(
+            name: "SwiftBeatDetectTests",
+            dependencies: ["SwiftBeatDetect", "SwiftBeatCore"]
+        ),
+    ],
+    // Swift 6 language mode: complete concurrency checking is on by
+    // default, so data races are compile-time errors.
+    swiftLanguageModes: [.v6]
+)

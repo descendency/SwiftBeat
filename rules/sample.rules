@@ -1,0 +1,44 @@
+# SwiftBeat sample rules — exercises the Phase 7 parser.
+# Not a real threat feed; illustrative only.
+
+alert tcp $HOME_NET any -> $EXTERNAL_NET 22 (msg:"Outbound SSH"; flow:to_server; sid:1000001; rev:1;)
+alert http any any -> any any (msg:"Admin panel access"; flow:to_server,established; http.uri; content:"/admin"; nocase; sid:1000002; rev:1;)
+alert http any any -> any any (msg:"Suspicious User-Agent"; http.user_agent; content:"sqlmap"; nocase; sid:1000003; rev:1;)
+alert dns any any -> any 53 (msg:"DNS lookup of known-bad domain"; dns.query; content:"evil.example"; nocase; sid:1000004; rev:1;)
+alert tls any any -> any 443 (msg:"TLS SNI to flagged host"; tls.sni; content:"bad.example"; sid:1000005; rev:1;)
+# JA3 fingerprint rule (phase 20 — matched on the TLS handshake).
+alert tls any any -> any any (msg:"Known-bad JA3 client fingerprint"; ja3.hash; content:"e7d705a3286e19ea42f587b344ee6865"; sid:1000012; rev:1;)
+alert http any any -> any any (msg:"Multi-content request"; http.method; content:"POST"; http.uri; content:"/login"; content:"|00 00|"; sid:1000006; rev:1;)
+
+# Payload content rules (phase 9a — matched on raw TCP payload).
+alert tcp any any -> any any (msg:"Possible SQL injection keyword"; content:"UNION SELECT"; nocase; sid:1000007; rev:1;)
+alert tcp any any -> any any (msg:"EICAR test string in stream"; content:"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"; sid:1000008; rev:1;)
+
+# Extended HTTP buffers (phase 26 — header/cookie/body/status).
+alert http any any -> any any (msg:"PHP code in HTTP request body"; http.request_body; content:"<?php"; nocase; sid:1000021; rev:1;)
+alert http any any -> any any (msg:"Admin role cookie presented"; http.cookie; content:"role=admin"; nocase; sid:1000022; rev:1;)
+alert http any any -> any any (msg:"HTTP 500 server error"; http.stat_code; content:"500"; sid:1000023; rev:1;)
+
+# Cross-rule state (phase 25 — flowbits tracked per flow).
+alert http any any -> any any (msg:"Authentication succeeded"; http.uri; content:"/login"; flowbits:set,authenticated; flowbits:noalert; sid:1000019; rev:1;)
+alert http any any -> any any (msg:"Admin access after authentication"; http.uri; content:"/admin"; flowbits:isset,authenticated; sid:1000020; rev:1;)
+
+# Payload/header keyword rules (phase 24).
+alert tcp $HOME_NET any -> $EXTERNAL_NET any (msg:"Large outbound TCP payload"; dsize:>1400; sid:1000014; rev:1;)
+alert ip any any -> $HOME_NET any (msg:"Low IP TTL (possible traceroute/evasion)"; ttl:<5; sid:1000015; rev:1;)
+alert tcp any any -> any any (msg:"TCP SYN+FIN illegal flag combination"; flags:SF; sid:1000016; rev:1;)
+alert http any any -> any any (msg:"Overlong request URI"; http.uri; urilen:>500; sid:1000017; rev:1;)
+alert http any any -> any any (msg:"Directory traversal via percent-encoding"; http.uri; pcre:"/(?:%2e%2e%2f){2,}/i"; sid:1000018; rev:1;)
+
+# Certificate rule (phase 21 — leaf certificate of a TLS <= 1.2 handshake).
+alert tls any any -> any any (msg:"Certificate from flagged issuer"; tls.cert_issuer; content:"Bogus CA"; sid:1000013; rev:1;)
+
+# ICMP rules (phase 19 — itype/icode matched on the packet path).
+alert icmp any any -> $HOME_NET any (msg:"Inbound ICMP echo request"; itype:8; icode:0; sid:1000010; rev:1;)
+alert icmp any any -> any any (msg:"ICMP destination unreachable burst"; itype:3; threshold:type both, track by_src, count 10, seconds 60; sid:1000011; rev:1;)
+
+# Rate-limited rule (phase 11 — threshold enforced at alert time).
+alert tcp $HOME_NET any -> $EXTERNAL_NET 22 (msg:"Repeated outbound SSH"; flow:to_server; threshold:type both, track by_src, count 5, seconds 60; sid:1000009; rev:1;)
+
+# Dataset match (phase 28 — needs a base64 blocklist file to enable; shown for syntax).
+# alert dns any any -> any 53 (msg:"DNS query to blocklisted domain"; dns.query; dataset:isset,baddomains,type string,load baddomains.lst; sid:1000024; rev:1;)

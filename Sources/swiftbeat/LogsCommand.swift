@@ -1,0 +1,94 @@
+import ArgumentParser
+import Foundation
+import SwiftBeatCore
+
+struct Logs: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Write Zeek-style typed logs (conn/http/dns/ssl/x509/ssh/files/weird) from a capture.",
+        discussion: """
+            Runs one connection-aware pass and writes a typed log per
+            protocol into --log-dir: conn.log, http.log, dns.log, and
+            ssl.log. Every line carries the connection UID, so a request
+            in http.log links back to its conn.log record. TSV with a
+            header by default, or JSON lines with --json. A protocol with
+            no traffic leaves no file.
+
+                swiftbeat logs -r capture.pcap
+                swiftbeat logs -r capture.pcap --log-dir ./out --json
+                sudo swiftbeat logs -i en0 tcp
+            """
+    )
+
+    @Option(name: .shortAndLong, help: "Live-capture from this interface (see 'swiftbeat interfaces').")
+    var interface: String?
+
+    @Option(name: [.customShort("r"), .customLong("read")], help: "Read packets from a .pcap file.")
+    var read: String?
+
+    @Option(name: .customLong("log-dir"), help: "Directory to write logs into (created if needed).")
+    var logDir: String = "."
+
+    @Flag(help: "Write logs as JSON lines instead of TSV.")
+    var json = false
+
+    @Option(name: .customLong("eve"), help: "Also write a Suricata-style EVE JSON file (http/dns/tls/flow events).")
+    var eve: String?
+
+    @Argument(parsing: .remaining, help: "BPF filter expression, e.g. 'tcp port 443'.")
+    var filter: [String] = []
+
+    func validate() throws {
+        switch (interface, read) {
+        case (nil, nil):
+            throw ValidationError("Specify a source: -i <interface> or -r <file.pcap>.")
+        case (.some, .some):
+            throw ValidationError("Specify only one source: -i or -r, not both.")
+        default:
+            break
+        }
+    }
+
+    func run() async throws {
+        let expression = filter.isEmpty ? nil : filter.joined(separator: " ")
+        let interfaceName = interface
+        let filePath = read
+        let directory = logDir
+        let format: LogFormat = json ? .json : .tsv
+        let evePath = eve
+
+        var registry = AnalyzerRegistry()
+        registry.register(HTTPConnectionAnalyzer.self)
+        registry.register(TLSConnectionAnalyzer.self)
+        registry.register(SSHConnectionAnalyzer.self)
+        // The logging pass is the one that also writes weird.log, so it
+        // turns on the per-packet anomaly detection the other commands skip.
+        let analysis = AnalysisEngine(registry: registry, weirdDetection: true)
+
+        let captureTask = Task { () -> LogSet.Counts in
+            let logs = LogSet(directory: directory, format: format, evePath: evePath)
+            defer { logs.close() }
+
+            var bus = EventBus()
+            bus.subscribe { logs.handle($0) }
+
+            if let filePath {
+                let reader = try openFileSource(path: filePath, filter: expression)
+                _ = try await analysis.run(defragmented(reader.packets()), bus: bus)
+            } else {
+                let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
+                _ = try await analysis.run(defragmented(capture.packets()), bus: bus)
+            }
+            return logs.totals
+        }
+
+        let sigintSource = installInterruptHandler(cancelling: captureTask)
+        defer { sigintSource.cancel() }
+
+        let counts = try await captureTask.value
+        var summary = "Wrote \(counts.conn) conn, \(counts.http) http, "
+            + "\(counts.dns) dns, \(counts.ssl) ssl, \(counts.x509) x509, "
+            + "\(counts.ssh) ssh, \(counts.files) files, \(counts.weird) weird records to \(directory)."
+        if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
+        writeStandardError(summary)
+    }
+}
