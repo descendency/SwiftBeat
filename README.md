@@ -9,13 +9,13 @@ SwiftBeat watches network traffic and turns packets into structured
 events: flows ("these two hosts exchanged 4.2 MB over 30 s") and
 transactions ("this HTTP GET to /api took 47 ms and returned 200").
 
-> **Status: on SwiftFlow** — the core analysis path (`ids`/`logs`/
-> `notice`) and the `http`/`tls`/`monitor`/`conn`/`dns` commands now run
-> on the [SwiftFlow](https://github.com/descendency/SwiftFlow)
-> monitoring layer, decoding each packet once. A thin adapter maps
-> SwiftFlow's events to SwiftBeat's, so detection, policy, logs, and the
-> CLI are unchanged. Only `flows` and `tcp` still run on SwiftBeat's own
-> tracker/reassembler. See `Docs/SwiftFlowPlan.md` §13–14 for the migration
+> **Status: on SwiftFlow** — all stateful analysis (the `ids`/`logs`/
+> `notice` core path and the `http`/`tls`/`monitor`/`conn`/`dns`/
+> `flows`/`tcp` commands) runs on the
+> [SwiftFlow](https://github.com/descendency/SwiftFlow) monitoring
+> layer, decoding each packet once. A thin adapter maps SwiftFlow's
+> events to SwiftBeat's, so detection, policy, logs, and the CLI are
+> unchanged. See `Docs/SwiftFlowPlan.md` §13–14 for the migration
 > status and library recommendations.
 
 ## Requirements

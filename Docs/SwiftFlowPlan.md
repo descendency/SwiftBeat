@@ -11,10 +11,10 @@ requirements.*
 > `DecodedSession`, event-model `TCPReassembler`, `FlowTable`,
 > `FlowEngine`/`FlowEventBus`, `FlowEvent`, the analyzers, and
 > `SwiftFlowZeek`/`SwiftFlowEVE` renderers. SwiftBeat's **core analysis
-> path — plus the `http`/`tls`/`monitor`/`conn`/`dns` commands — has been
-> migrated onto it** (v0.34.0): the engine decodes once, and a single
-> adapter (`SwiftFlowAdapter.swift`) maps `FlowEvent` →
-> SwiftBeat's `NetworkEvent`. The migration status and
+> path and every stateful command (`http`/`tls`/`monitor`/`conn`/`dns`/
+> `flows`/`tcp`) has been migrated onto it** (v0.35.0): the engine
+> decodes once, and a single adapter (`SwiftFlowAdapter.swift`) maps
+> `FlowEvent` → SwiftBeat's `NetworkEvent`. The migration status and
 > the concrete library recommendations that came out of it are in
 > **§13–14 below**.
 
@@ -473,29 +473,31 @@ Distilled from phases 0–33 so they're not re-learned:
   `FlowEvent` → `NetworkEvent` (and `Transaction`/`Flow`/`Weird`/
   `PacketSummary`/`FileObject`/`CertificateInfo`/`DNSAnswer` →
   SwiftBeat's parallel types).
-- **`http`, `tls`, `monitor`, `conn`, `dns` run on `FlowEngine` too.**
-  Their collectors were reimplemented as thin wrappers in
+- **Every command with stateful analysis runs on `FlowEngine`:**
+  `http`, `tls`, `monitor`, `conn`, `dns` (v0.34.0), and `flows`, `tcp`
+  (v0.35.0). The collectors were reimplemented as thin wrappers in
   `FlowEngineCollectors.swift`, preserving their `run(source, emit:)`
-  shape and summary types, so the commands are untouched. Output is
-  byte-identical (same Community IDs, file hashes, conn/dns/http records).
+  shape and summary types, so the commands are essentially untouched.
+  Output is byte-identical (same Community IDs, file hashes,
+  conn/dns/http records, reassembled streams) — except `flows`, whose
+  time window is now capture time rather than processing wall-time (an
+  improvement: pcap replay reports the real traffic window, and
+  `--interval` snapshots fire during replay).
 - **`CommunityID` deleted** — EVE now carries `Transaction.communityID`.
 - Removed the duplicated engine and its now-orphaned unit tests (coverage
   is SwiftFlow's): the HTTP/TLS/SSH analyzers + HTTP framer,
   `ProtocolAnalyzer`/`AnalyzerRegistry`, `ConnectionTracker`,
   `DNSTransactions`, `CommunityID`, the `Files` hasher/MIME sniffer,
-  `ByteScanner`, `DetectionDriver`, and the decode accessors in
-  `SwiftPacketBridge.swift`. **230 tests pass.**
+  `ByteScanner`, `DetectionDriver`, the decode accessors in
+  `SwiftPacketBridge.swift`, and (v0.35.0) `FlowTracker`/`FlowSample`,
+  `TCPReassembler`/`TCPStream`/`TCPSegment`/`TCPSeq`. The `tcp` stream
+  vocabulary is SwiftFlow's, re-exported under the old names.
+  **212 tests pass.**
 
 ### Remaining
-Two commands still run on SwiftBeat's own machinery. The SwiftFlow events
-that unblock them now exist (`activeFlows`, `stream`); what's left is
-display-format plumbing, not a missing primitive:
-
-| Command | Path today | Migrates to | Remaining work |
-| --- | --- | --- | --- |
-| `flows` | `FlowCollector` (periodic snapshots) | `FlowEngine` `.activeFlows` (`activeFlowInterval`) | map capture-relative time window to `FlowRecord` |
-| `tcp` | `TCPReassemblyCollector` (byte preview) | `FlowEngine` `.stream` (`streamEvents: true`) | reshape `TCPStreamEvent` → byte-preview line |
-| capture bridge | SwiftBeat `openFileSource`/`defragmented`/`captureLossReport` | SwiftFlow's equivalents | `import SwiftFlow` across CLI/test call sites (task #18) |
+| Path today | Migrates to | Remaining work |
+| --- | --- | --- |
+| capture bridge: SwiftBeat `openFileSource`/`defragmented`/`captureLossReport` | SwiftFlow's equivalents | `import SwiftFlow` across CLI/test call sites (task #18) |
 
 `sniff` uses `Sniffer` (a raw packet dump), which is independent of the
 engine, not duplicated machinery — it stays.

@@ -6,6 +6,38 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-07-10
+
+Complete the command migration: `flows` and `tcp` — the last two commands
+on SwiftBeat's own stateful machinery — now run on SwiftFlow's
+`FlowEngine`, using the `activeFlows` and `stream` events added upstream
+for exactly this.
+
+### Changed
+- **`flows` runs on `FlowEngine`'s `.activeFlows` cadence + `.flow`
+  events.** Records and byte accounting are unchanged; the reported time
+  window is now *capture time* (packet timestamps) instead of processing
+  wall-time, so replaying a pcap reports the window the traffic actually
+  spanned — and `--interval` reports now fire during file replay, which
+  the old wall-clock tracker never could.
+- **`tcp` runs on `FlowEngine`'s `.stream` feed (`streamEvents: true`).**
+  Output is byte-identical. The stream-event vocabulary
+  (`TCPStreamEvent`/`TCPConnectionID`/`TCPDirection`/`TCPCloseReason`)
+  is now SwiftFlow's, re-exported under the same names.
+
+### Removed
+- The flow tracker and TCP reassembler (SwiftFlow's now):
+  `FlowTracker`, `FlowSample`, the old `FlowCollector` internals,
+  `TCPReassembler`, `TCPStream`, `TCPSegment`, `TCPSeq`, and their unit
+  tests (the end-to-end collector tests remain, now exercising the
+  engine-backed collectors). 212 tests, all green.
+
+### Notes
+- Every stateful path in SwiftBeat is now SwiftFlow's. The one remaining
+  duplication is the thin capture bridge
+  (`openFileSource`/`defragmented`/`captureLossReport`), tracked in
+  `Docs/SwiftFlowPlan.md` §13.
+
 ## [0.34.0] - 2026-07-09
 
 Continue the SwiftFlow migration now that the upstream recommendations

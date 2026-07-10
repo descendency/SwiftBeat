@@ -205,3 +205,227 @@ public struct ConnectionCollector: Sendable {
         return ConnectionSummary(totalPackets: flow.packets, connections: flow.flows)
     }
 }
+
+// MARK: - Flows (flows)
+
+/// End-of-capture totals for a flow-collection session.
+public struct FlowSummary: Sendable {
+    public var totalPackets = 0
+    /// Packets that carried an IP layer and were attributed to a flow.
+    public var trackedPackets = 0
+    public var distinctFlows = 0
+    public var duration: Duration = .zero
+
+    public var summaryText: String {
+        let untracked = totalPackets - trackedPackets
+        var text = String(
+            format: "%d packets (%d non-IP ignored), %d flows in %.2f s",
+            totalPackets, untracked, distinctFlows, duration.secondsDouble
+        )
+        if untracked == 0 {
+            text = String(
+                format: "%d packets, %d flows in %.2f s",
+                totalPackets, distinctFlows, duration.secondsDouble
+            )
+        }
+        return text
+    }
+}
+
+/// Aggregates packets into bidirectional flows, re-reporting active
+/// flows every `reportInterval` (cumulative counts) and emitting a final
+/// record when a flow times out or the capture ends. Backed by
+/// `FlowEngine`'s `.activeFlows` cadence and `.flow` events; times are
+/// capture-relative (packet timestamps), so replaying a pcap reports the
+/// window the traffic actually spanned.
+public struct FlowCollector: Sendable {
+    private let reportInterval: Duration
+    private let timeout: Duration
+
+    public init(
+        reportInterval: Duration = .seconds(10),
+        timeout: Duration = .seconds(30)
+    ) {
+        self.reportInterval = reportInterval
+        self.timeout = timeout
+    }
+
+    public func run<Source: AsyncSequence & Sendable>(
+        _ source: Source,
+        emit: @escaping @Sendable (FlowRecord) -> Void
+    ) async throws -> FlowSummary where Source.Element == CapturedPacket {
+        let tally = FlowTally()
+        var bus = SwiftFlow.FlowEventBus()
+        bus.subscribe { event in
+            switch event {
+            case .packet(let summary):
+                // The first IP packet anchors the capture origin every
+                // record's offsets are relative to. (A flow can't close
+                // before the packet that would expire it is seen, so the
+                // origin is always set before the first `.flow` event.)
+                tally.notePacket(at: summary.time)
+            case .activeFlows(let flows, _):
+                for flow in flows {
+                    emit(FlowRecord(flow: flow, origin: tally.origin, status: .active))
+                }
+            case .flow(let flow):
+                emit(FlowRecord(flow: flow, origin: tally.origin, status: .closed))
+            default:
+                break
+            }
+        }
+        let engine = SwiftFlow.FlowEngine(
+            analyzers: SwiftFlow.AnalyzerRegistry(),
+            configuration: .init(
+                flowTable: .init(inactivityTimeout: timeout),
+                activeFlowInterval: reportInterval
+            )
+        )
+        let flow = try await engine.run(source, bus: bus)
+        return FlowSummary(
+            totalPackets: flow.packets,
+            trackedPackets: tally.trackedPackets,
+            distinctFlows: flow.flows,
+            duration: flow.duration
+        )
+    }
+}
+
+private final class FlowTally: @unchecked Sendable {
+    private(set) var trackedPackets = 0
+    private(set) var origin: Date?
+
+    func notePacket(at time: SwiftFlow.CaptureTime) {
+        trackedPackets += 1
+        if origin == nil {
+            origin = time.wallClock.addingTimeInterval(-time.offset.secondsDouble)
+        }
+    }
+}
+
+extension FlowRecord {
+    /// Renders a SwiftFlow flow as a `flows`-command record, with times
+    /// as offsets from the capture origin.
+    init(flow: SwiftFlow.Flow, origin: Date?, status: Status) {
+        let firstSeen = origin.map { flow.start.timeIntervalSince($0) } ?? 0
+        self.init(
+            transport: flow.transport.name,
+            source: Endpoint(
+                address: flow.originator.address.description,
+                port: flow.reportedOriginatorPort
+            ),
+            destination: Endpoint(
+                address: flow.responder.address.description,
+                port: flow.reportedResponderPort
+            ),
+            packetsOut: flow.originatorPackets,
+            bytesOut: flow.originatorIPBytes,
+            packetsIn: flow.responderPackets,
+            bytesIn: flow.responderIPBytes,
+            firstSeenSeconds: firstSeen,
+            lastSeenSeconds: firstSeen + flow.duration,
+            status: status
+        )
+    }
+}
+
+// MARK: - TCP reassembly (tcp)
+
+/// The stream-event vocabulary is SwiftFlow's — same shape SwiftBeat's
+/// reassembler used (`opened`/`data`/`gap`/`closed`), re-exported under
+/// the names the `tcp` command and its tests already speak.
+public typealias TCPStreamEvent = SwiftFlow.TCPStreamEvent
+public typealias TCPConnectionID = SwiftFlow.TCPConnectionID
+public typealias TCPDirection = SwiftFlow.StreamDirection
+public typealias TCPCloseReason = SwiftFlow.StreamCloseReason
+
+/// End-of-capture totals for a reassembly session.
+public struct TCPSummary: Sendable {
+    public var totalPackets = 0
+    public var tcpSegments = 0
+    public var connections = 0
+    public var closedClean = 0
+    public var reset = 0
+    public var timedOut = 0
+    public var captureEnded = 0
+    public var gaps = 0
+    public var bytesReassembled = 0
+    public var duration: Duration = .zero
+
+    mutating func count(_ event: TCPStreamEvent) {
+        switch event {
+        case .opened:
+            connections += 1
+        case .data(_, _, let data):
+            bytesReassembled += data.count
+        case .gap:
+            gaps += 1
+        case .closed(_, let reason):
+            switch reason {
+            case .finished: closedClean += 1
+            case .reset: reset += 1
+            case .timedOut: timedOut += 1
+            case .captureEnded: captureEnded += 1
+            }
+        }
+    }
+
+    public var summaryText: String {
+        String(
+            format: "%d packets, %d TCP segments, %d connections "
+                + "(%d clean, %d reset, %d timed out, %d still open), "
+                + "%d bytes reassembled, %d gaps in %.2f s",
+            totalPackets, tcpSegments, connections,
+            closedClean, reset, timedOut, captureEnded,
+            bytesReassembled, gaps, duration.secondsDouble
+        )
+    }
+}
+
+/// Reassembles TCP connections into ordered byte streams, emitting the
+/// reassembler's lifecycle + data events. Backed by `FlowEngine`'s
+/// `.stream` feed (`streamEvents: true`).
+public struct TCPReassemblyCollector: Sendable {
+    private let idleTimeout: Duration
+
+    public init(idleTimeout: Duration = .seconds(60)) {
+        self.idleTimeout = idleTimeout
+    }
+
+    public func run<Source: AsyncSequence & Sendable>(
+        _ source: Source,
+        emit: @escaping @Sendable (TCPStreamEvent) -> Void
+    ) async throws -> TCPSummary where Source.Element == CapturedPacket {
+        let tally = TCPTally()
+        var bus = SwiftFlow.FlowEventBus()
+        bus.subscribe { event in
+            switch event {
+            case .packet(let summary) where summary.transport == .tcp:
+                tally.noteSegment()
+            case .stream(let streamEvent, _):
+                tally.count(streamEvent)
+                emit(streamEvent)
+            default:
+                break
+            }
+        }
+        let engine = SwiftFlow.FlowEngine(
+            analyzers: SwiftFlow.AnalyzerRegistry(),
+            configuration: .init(
+                reassembler: .init(idleTimeout: idleTimeout),
+                streamEvents: true
+            )
+        )
+        let flow = try await engine.run(source, bus: bus)
+        var summary = tally.summary
+        summary.totalPackets = flow.packets
+        summary.duration = flow.duration
+        return summary
+    }
+}
+
+private final class TCPTally: @unchecked Sendable {
+    private(set) var summary = TCPSummary()
+    func noteSegment() { summary.tcpSegments += 1 }
+    func count(_ event: TCPStreamEvent) { summary.count(event) }
+}

@@ -11,17 +11,20 @@ struct FlowCollectorTests {
         defer { try? FileManager.default.removeItem(at: url) }
 
         let reader = try openFileSource(path: url.path, filter: nil)
-        // Huge interval/timeout: a pcap replays in microseconds, so all
-        // records should come from the end-of-capture flush.
-        let collector = FlowCollector(trackerConfiguration: .init(
+        // Huge interval/timeout (in capture time): all records should
+        // come from the end-of-capture flush.
+        let collector = FlowCollector(
             reportInterval: .seconds(100_000),
             timeout: .seconds(100_000)
-        ))
-        var records: [FlowRecord] = []
-        let summary = try await collector.run(reader.packets()) {
-            records.append($0)
+        )
+        final class Box: @unchecked Sendable {
+            var records: [FlowRecord] = []
         }
-        return (summary, records)
+        let box = Box()
+        let summary = try await collector.run(reader.packets()) {
+            box.records.append($0)
+        }
+        return (summary, box.records)
     }
 
     @Test("A DNS exchange and a TCP SYN become two flows")
