@@ -6,6 +6,16 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-07-10
+
+### Changed
+- **Dependencies resolve by version, not branch** — closing §14
+  recommendation #1 (the "biggest operational risk"). SwiftFlow is tagged
+  `0.1.0` (pinning SwiftPacket `from: "0.2.0"` itself), and SwiftBeat
+  pins `SwiftFlow from: "0.1.0"` and `SwiftPacket from: "0.2.0"`. The
+  resolved revisions are unchanged; upstream pushes can no longer move
+  this build.
+
 ## [0.36.0] - 2026-07-10
 
 Unify the capture bridge on SwiftFlow — the last duplicated code. The

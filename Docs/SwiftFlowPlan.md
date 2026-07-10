@@ -467,8 +467,10 @@ Distilled from phases 0–33 so they're not re-learned:
 ## 13. Migration status (SwiftBeat → SwiftFlow, v0.34.0)
 
 ### Done and verified
-- SwiftFlow added as a dependency; `SwiftPacket` pinned to the
-  `gopacket-parity` branch (= the `0.2.0` tag), matching SwiftFlow.
+- SwiftFlow added as a dependency. Everything resolves by version
+  (v0.36.1): SwiftFlow `0.1.0` (which pins SwiftPacket `from: "0.2.0"`)
+  and SwiftPacket `0.2.0` — recommendation #1 closed; no branch pins
+  remain anywhere in the graph.
 - **`AnalysisEngine` runs on SwiftFlow's `FlowEngine`.** `ids`, `logs`,
   and `notice` decode once. `SwiftFlowAdapter.swift` translates
   `FlowEvent` → `NetworkEvent` (and `Transaction`/`Flow`/`Weird`/
