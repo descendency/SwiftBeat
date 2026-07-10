@@ -83,11 +83,7 @@ struct Ids: AsyncParsableCommand {
         }
         let engine = DetectionEngine(rules: ruleSet.rules, variables: variables)
 
-        var registry = AnalyzerRegistry()
-        registry.register(HTTPConnectionAnalyzer.self)
-        registry.register(TLSConnectionAnalyzer.self)
-        registry.register(SSHConnectionAnalyzer.self)
-        let analysis = AnalysisEngine(registry: registry)
+        let analysis = AnalysisEngine()
 
         writeStandardError(
             "Loaded \(ruleSet.rules.count) rules (\(ruleSet.errors.count) parse errors); "

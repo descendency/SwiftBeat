@@ -54,7 +54,7 @@ struct WeirdTests {
         var bus = EventBus()
         bus.subscribe { if case .weird(let w) = $0 { sink.weirds.append(w) } }
 
-        let engine = AnalysisEngine(registry: AnalyzerRegistry(), weirdDetection: true)
+        let engine = AnalysisEngine(weirdDetection: true)
         _ = try await engine.run(reader.packets(), bus: bus)
         #expect(sink.weirds.contains { $0.name == "bad_IP_checksum" })
     }
@@ -70,7 +70,7 @@ struct WeirdTests {
         var bus = EventBus()
         bus.subscribe { if case .weird = $0 { sink.count += 1 } }
 
-        let engine = AnalysisEngine(registry: AnalyzerRegistry())  // default: off
+        let engine = AnalysisEngine()  // default: off
         _ = try await engine.run(reader.packets(), bus: bus)
         #expect(sink.count == 0)
     }

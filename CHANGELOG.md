@@ -6,6 +6,40 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-07-09
+
+Adopt **SwiftFlow** — the stateful monitoring middle layer — for the
+core analysis path.
+
+### Changed
+- **`AnalysisEngine` now runs on SwiftFlow's `FlowEngine`.** The
+  `ids`, `logs`, and `notice` commands — the security-critical,
+  most-used path — decode each packet **once** (SwiftFlow's
+  `DecodedSession` over `StackDecoder`) instead of the 4–5 redundant
+  decodes SwiftBeat did per packet. A single new adapter
+  (`SwiftFlowAdapter.swift`) translates SwiftFlow's neutral `FlowEvent`
+  (`packet`/`flow`/`transaction`/`file`/`weird`) into SwiftBeat's
+  `NetworkEvent`, so the detection engine, policy layer, log renderers,
+  and CLI are unchanged. Verified byte-identical: the same Community IDs,
+  file hashes, conn/files/eve output, alerts, and intel notices as
+  before, with all 306 tests green.
+- **Dependencies:** added `SwiftFlow` (tracking `main`); bumped
+  `SwiftPacket` to the `main` revision SwiftFlow requires (it now ships
+  the stateless HTTP framer in `HTTP.swift` — one of the "push pure
+  functions down into SwiftPacket" recommendations, realized upstream).
+
+### Notes — remaining migration (follow-up)
+- The standalone commands `http`/`tls`/`monitor`/`dns`/`conn` still run
+  on SwiftBeat's own analyzers/trackers/collectors; `flows`/`tcp`/`sniff`
+  use features SwiftFlow doesn't yet expose (periodic active-flow
+  snapshots, raw reassembled-stream preview). Migrating the first group
+  and deleting the now-duplicated engine code (analyzers, registry,
+  `ConnectionTracker`, `DNSTransactions`, `CommunityID`, `Files`
+  hasher/sniffer, `ByteScanner`) — plus their unit tests, whose coverage
+  moves to SwiftFlow — is a mechanical follow-up tracked in
+  `Docs/SwiftFlowPlan.md`. It was left out of this change to keep the
+  suite green rather than land a large cascading deletion.
+
 ## [0.32.0] - 2026-07-09
 
 Track C complete — the Zeek-depth work lands.

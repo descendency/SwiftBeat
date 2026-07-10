@@ -21,6 +21,9 @@ let package = Package(
         // Once a 0.1.0 tag exists, pin it:
         //   .package(url: "https://github.com/descendency/SwiftPacket.git", exact: "0.1.0")
         .package(url: "https://github.com/descendency/SwiftPacket.git", branch: "main"),
+        // The stateful monitoring middle layer: decode-once sessions,
+        // reassembly, flow tracking, analyzers. Tracks main until tagged.
+        .package(url: "https://github.com/descendency/SwiftFlow.git", branch: "main"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // File hashing (files framework). On Apple platforms the system
         // CryptoKit is used; on Linux swift-crypto provides the same API
@@ -34,6 +37,7 @@ let package = Package(
             name: "SwiftBeatCore",
             dependencies: [
                 .product(name: "SwiftPacket", package: "SwiftPacket"),
+                .product(name: "SwiftFlow", package: "SwiftFlow"),
                 .product(
                     name: "Crypto", package: "swift-crypto",
                     condition: .when(platforms: [.linux])),

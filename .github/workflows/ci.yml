@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  macos:
+    # macOS bridges the system libpcap and CryptoKit; targets macOS 13+.
+    # macos-15 ships Xcode 16 (Swift 6).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Build
+        run: swift build -v
+
+      - name: Test
+        run: swift test -v
+
+  linux:
+    # Linux uses swift-crypto (via conditional import) and libpcap-dev;
+    # exercises the same suite on the Swift 6 container.
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libpcap
+        run: apt-get update && apt-get install -y libpcap-dev
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Build
+        run: swift build -v
+
+      - name: Test
+        run: swift test -v

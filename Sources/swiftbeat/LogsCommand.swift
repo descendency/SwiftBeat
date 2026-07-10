@@ -56,13 +56,9 @@ struct Logs: AsyncParsableCommand {
         let format: LogFormat = json ? .json : .tsv
         let evePath = eve
 
-        var registry = AnalyzerRegistry()
-        registry.register(HTTPConnectionAnalyzer.self)
-        registry.register(TLSConnectionAnalyzer.self)
-        registry.register(SSHConnectionAnalyzer.self)
         // The logging pass is the one that also writes weird.log, so it
         // turns on the per-packet anomaly detection the other commands skip.
-        let analysis = AnalysisEngine(registry: registry, weirdDetection: true)
+        let analysis = AnalysisEngine(weirdDetection: true)
 
         let captureTask = Task { () -> LogSet.Counts in
             let logs = LogSet(directory: directory, format: format, evePath: evePath)

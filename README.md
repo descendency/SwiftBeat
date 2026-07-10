@@ -9,10 +9,12 @@ SwiftBeat watches network traffic and turns packets into structured
 events: flows ("these two hosts exchanged 4.2 MB over 30 s") and
 transactions ("this HTTP GET to /api took 47 ms and returned 200").
 
-> **Status: Phase 33** — Track C complete. Policy state tables are
-> bounded on live capture (`notice --max-state`), and CI now builds and
-> tests on Linux (`swift:6.0` + libpcap) as well as macOS. The Zeek/
-> Suricata parity roadmap (Tracks A–C) is done.
+> **Status: on SwiftFlow** — the core analysis path (`ids`/`logs`/
+> `notice`) now runs on the [SwiftFlow](https://github.com/descendency/SwiftFlow)
+> monitoring layer, decoding each packet once. A thin adapter maps
+> SwiftFlow's events to SwiftBeat's, so detection, policy, logs, and the
+> CLI are unchanged. See `Docs/SwiftFlowPlan.md` §13–14 for the migration
+> status and library recommendations.
 
 ## Requirements
 
