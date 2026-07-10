@@ -65,6 +65,11 @@ public struct TransactionEvent: Codable, Sendable {
     /// engine stamps it from the connection tracker.
     public var uid: String?
 
+    /// The Community ID flow hash, carried from SwiftFlow's transaction
+    /// (which computes it once from the 5-tuple). Excluded from Codable;
+    /// EVE records use it for cross-tool correlation.
+    public var communityID: String?
+
     /// App-layer buffers for detection (e.g. `.httpUri`). Excluded from
     /// Codable, so it never appears in monitoring output; populated only
     /// by analyzers that expose buffers, empty otherwise.

@@ -1,0 +1,207 @@
+import Foundation
+import SwiftPacket
+import SwiftFlow
+
+// ─────────────────────────────────────────────────────────────────────
+// The standalone-command collectors, reimplemented over SwiftFlow's
+// decode-once `FlowEngine`. Each keeps the `run(source, emit:)` shape and
+// summary type its command already consumes; only the internals changed
+// from SwiftBeat's own analyzers/trackers to the library's.
+// ─────────────────────────────────────────────────────────────────────
+
+/// Standard app-layer analyzers registered for the transaction-producing
+/// commands (`http`, `tls`, `monitor`, `dns` via the DNS tracker).
+private func standardAnalyzers() -> SwiftFlow.AnalyzerRegistry {
+    var registry = SwiftFlow.AnalyzerRegistry()
+    registry.register(SwiftFlow.HTTPConnectionAnalyzer.self)
+    registry.register(SwiftFlow.TLSConnectionAnalyzer.self)
+    registry.register(SwiftFlow.SSHConnectionAnalyzer.self)
+    return registry
+}
+
+// MARK: - Transactions (http / tls / monitor)
+
+/// End-of-capture totals for a registry-driven analysis session, with a
+/// per-protocol transaction breakdown.
+public struct AnalysisSummary: Sendable {
+    public var totalPackets = 0
+    public var transactions = 0
+    public var byType: [String: Int] = [:]
+    public var errors = 0
+    public var unanswered = 0
+    public var unmatched = 0
+    public var duration: Duration = .zero
+
+    mutating func count(_ event: TransactionEvent) {
+        transactions += 1
+        switch event.status {
+        case .ok: byType[event.type, default: 0] += 1
+        case .error: byType[event.type, default: 0] += 1; errors += 1
+        case .unanswered: unanswered += 1
+        case .unmatched: unmatched += 1
+        }
+    }
+
+    public var summaryText: String {
+        let total = byType.values.reduce(0, +)
+        var text = String(
+            format: "%d packets, %d transactions (%d errors), %d unanswered, %d unmatched in %.2f s",
+            totalPackets, total + unanswered + unmatched, errors, unanswered, unmatched,
+            duration.secondsDouble
+        )
+        if !byType.isEmpty {
+            let breakdown = byType.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+                .map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+            text += "\n  " + breakdown
+        }
+        return text
+    }
+}
+
+/// Runs the full app-layer analysis over a capture, emitting every
+/// completed `TransactionEvent`. Backed by `FlowEngine`.
+public struct AnalysisCollector: Sendable {
+    private let idleTimeout: Duration
+
+    public init(idleTimeout: Duration = .seconds(30)) {
+        self.idleTimeout = idleTimeout
+    }
+
+    public func run<Source: AsyncSequence & Sendable>(
+        _ source: Source,
+        emit: @escaping @Sendable (TransactionEvent) -> Void
+    ) async throws -> AnalysisSummary where Source.Element == CapturedPacket {
+        let tally = TransactionTally()
+        var bus = SwiftFlow.FlowEventBus()
+        bus.subscribe { event in
+            if case let .transaction(tx, _) = event {
+                let mapped = TransactionEvent(transaction: tx)
+                tally.count(mapped)
+                emit(mapped)
+            }
+        }
+        let engine = SwiftFlow.FlowEngine(
+            analyzers: standardAnalyzers(),
+            configuration: .init(reassembler: .init(idleTimeout: idleTimeout), packetEvents: false)
+        )
+        let flow = try await engine.run(source, bus: bus)
+        var summary = tally.summary
+        summary.totalPackets = flow.packets
+        summary.duration = flow.duration
+        return summary
+    }
+}
+
+/// A reference-typed tally captured by the serial bus handler.
+private final class TransactionTally: @unchecked Sendable {
+    private(set) var summary = AnalysisSummary()
+    func count(_ event: TransactionEvent) { summary.count(event) }
+}
+
+// MARK: - DNS (dns)
+
+/// End-of-capture totals for a DNS transaction session.
+public struct DNSSummary: Sendable {
+    public var totalPackets = 0
+    public var completed = 0
+    public var errors = 0
+    public var unanswered = 0
+    public var unmatched = 0
+    public var duration: Duration = .zero
+
+    mutating func count(_ event: TransactionEvent) {
+        switch event.status {
+        case .ok: completed += 1
+        case .error: completed += 1; errors += 1
+        case .unanswered: unanswered += 1
+        case .unmatched: unmatched += 1
+        }
+    }
+
+    public var summaryText: String {
+        String(
+            format: "%d packets: %d transactions (%d errors), %d unanswered, %d unmatched in %.2f s",
+            totalPackets, completed, errors, unanswered, unmatched, duration.secondsDouble
+        )
+    }
+}
+
+/// Correlates DNS queries with responses, emitting `dns` transactions.
+/// Backed by `FlowEngine`'s DNS tracker.
+public struct DNSTransactionCollector: Sendable {
+    private let timeout: Duration
+
+    public init(timeout: Duration = .seconds(10)) {
+        self.timeout = timeout
+    }
+
+    public func run<Source: AsyncSequence & Sendable>(
+        _ source: Source,
+        emit: @escaping @Sendable (TransactionEvent) -> Void
+    ) async throws -> DNSSummary where Source.Element == CapturedPacket {
+        let tally = DNSTally()
+        var bus = SwiftFlow.FlowEventBus()
+        bus.subscribe { event in
+            if case let .transaction(tx, _) = event, tx.type == "dns" {
+                let mapped = TransactionEvent(transaction: tx)
+                tally.count(mapped)
+                emit(mapped)
+            }
+        }
+        let engine = SwiftFlow.FlowEngine(
+            analyzers: SwiftFlow.AnalyzerRegistry(),
+            configuration: .init(dns: .init(timeout: timeout), packetEvents: false)
+        )
+        let flow = try await engine.run(source, bus: bus)
+        var summary = tally.summary
+        summary.totalPackets = flow.packets
+        summary.duration = flow.duration
+        return summary
+    }
+}
+
+private final class DNSTally: @unchecked Sendable {
+    private(set) var summary = DNSSummary()
+    func count(_ event: TransactionEvent) { summary.count(event) }
+}
+
+// MARK: - Connections (conn)
+
+/// End-of-capture totals for a connection-collection session.
+public struct ConnectionSummary: Sendable {
+    public var totalPackets = 0
+    public var connections = 0
+
+    public var summaryText: String {
+        "\(totalPackets) packets, \(connections) connections."
+    }
+}
+
+/// Tracks bidirectional connections and emits Zeek-style `conn.log`
+/// records as they close. Backed by `FlowEngine`'s flow table.
+public struct ConnectionCollector: Sendable {
+    private let inactivityTimeout: Duration
+
+    public init(inactivityTimeout: Duration = .seconds(60)) {
+        self.inactivityTimeout = inactivityTimeout
+    }
+
+    public func run<Source: AsyncSequence & Sendable>(
+        _ source: Source,
+        emit: @escaping @Sendable (ConnectionRecord) -> Void
+    ) async throws -> ConnectionSummary where Source.Element == CapturedPacket {
+        var bus = SwiftFlow.FlowEventBus()
+        bus.subscribe { event in
+            if case let .flow(flow) = event { emit(ConnectionRecord(flow: flow)) }
+        }
+        let engine = SwiftFlow.FlowEngine(
+            analyzers: standardAnalyzers(),
+            configuration: .init(
+                flowTable: .init(inactivityTimeout: inactivityTimeout),
+                packetEvents: false
+            )
+        )
+        let flow = try await engine.run(source, bus: bus)
+        return ConnectionSummary(totalPackets: flow.packets, connections: flow.flows)
+    }
+}

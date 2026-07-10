@@ -29,6 +29,12 @@ extension NetworkEvent {
         case .weird(let weird):
             self = .weird(WeirdRecord(weird: weird))
         case .file:
+            // The file already rides on its transaction (`.file`).
+            return nil
+        case .activeFlows, .stream:
+            // Periodic active-flow snapshots and raw reassembled-stream
+            // bytes aren't part of SwiftBeat's connection-correlated bus;
+            // the `flows`/`tcp` commands consume those events directly.
             return nil
         }
     }
@@ -139,6 +145,7 @@ extension TransactionEvent {
             uid: tx.uid,
             inspectionFields: inspectionFields
         )
+        self.communityID = tx.communityID
         self.certificates = tx.certificates.map(CertificateInfo.init)
         self.dnsAnswers = tx.dnsAnswers.map(DNSAnswerInfo.init)
         // SwiftBeat carries a single file per transaction (the response

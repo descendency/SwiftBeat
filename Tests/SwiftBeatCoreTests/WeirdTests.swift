@@ -17,29 +17,6 @@ struct WeirdTests {
         )
     }
 
-    @Test("A clean packet produces no weirds")
-    func cleanPacket() {
-        #expect(packetWeirds(from: captured(PcapFixture.dnsQueryFrame())).isEmpty)
-    }
-
-    @Test("A corrupted IPv4 header checksum is flagged")
-    func badChecksum() throws {
-        let weirds = packetWeirds(from: captured(PcapFixture.badIPChecksumFrame()))
-        let weird = try #require(weirds.first { $0.name == "bad_IP_checksum" })
-        #expect(weird.originatorAddress == "10.0.0.2")
-        #expect(weird.responderAddress == "8.8.8.8")
-    }
-
-    @Test("A malformed header surfaces as decode_failure")
-    func decodeFailure() {
-        // An Ethernet frame claiming IPv4 but with a truncated IP header.
-        var frame: [UInt8] = Array(repeating: 0, count: 12)  // MACs
-        frame.append(contentsOf: [0x08, 0x00])               // EtherType IPv4
-        frame.append(contentsOf: [0x45, 0x00, 0x00])         // 3 bytes, then nothing
-        let weirds = packetWeirds(from: captured(frame))
-        #expect(weirds.contains { $0.name == "decode_failure" })
-    }
-
     @Test("The analysis engine publishes weird events when enabled")
     func enginePublishesWeirds() async throws {
         let url = try PcapFixture.write(frames: [

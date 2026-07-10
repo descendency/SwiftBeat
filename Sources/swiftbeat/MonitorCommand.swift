@@ -42,13 +42,8 @@ struct Monitor: AsyncParsableCommand {
     }
 
     func run() async throws {
-        var registry = AnalyzerRegistry()
-        registry.register(HTTPConnectionAnalyzer.self)
-        registry.register(TLSConnectionAnalyzer.self)
-        registry.register(SSHConnectionAnalyzer.self)
         let expression = filter.isEmpty ? "tcp" : filter.joined(separator: " ")
         try await AnalysisRunner.run(
-            registry: registry,
             interface: interface,
             read: read,
             filterExpression: expression,

@@ -39,7 +39,6 @@ enum AnalysisRunner {
     }
 
     static func run(
-        registry: AnalyzerRegistry,
         interface: String?,
         read: String?,
         filterExpression: String,
@@ -49,9 +48,6 @@ enum AnalysisRunner {
     ) async throws {
         let outputs = try buildOutputs(json: json, options: output)
         let pipeline = OutputPipeline(outputs: outputs)
-        let reassemblerConfiguration = TCPReassembler.Configuration(
-            idleTimeout: .seconds(timeout)
-        )
 
         // Capture yields events into the stream; the consumer drains it
         // into the outputs on a separate task, so a slow output backs up
@@ -64,10 +60,7 @@ enum AnalysisRunner {
 
         let captureTask = Task { () -> AnalysisSummary in
             defer { continuation.finish() }
-            let collector = AnalysisCollector(
-                registry: registry,
-                reassemblerConfiguration: reassemblerConfiguration
-            )
+            let collector = AnalysisCollector(idleTimeout: .seconds(timeout))
             if let read {
                 let reader = try openFileSource(path: read, filter: filterExpression)
                 return try await collector.run(defragmented(reader.packets())) { continuation.yield($0) }

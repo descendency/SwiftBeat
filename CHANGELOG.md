@@ -6,6 +6,47 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-07-09
+
+Continue the SwiftFlow migration now that the upstream recommendations
+landed (SwiftPacket `0.2.0` tag; SwiftFlow's `activeFlows`/`stream`
+events, `Transaction.communityID`, `requestFile`/`responseFile`, and the
+external-alert EVE type).
+
+### Changed
+- **`http`, `tls`, `monitor`, `conn`, and `dns` now run on SwiftFlow's
+  `FlowEngine`.** Their collectors (`AnalysisCollector`,
+  `ConnectionCollector`, `DNSTransactionCollector`) were reimplemented as
+  thin wrappers over the decode-once engine, keeping their
+  `run(source, emit:)` shape and summary types, so the commands and their
+  output pipelines are unchanged. Verified: identical http/dns/conn
+  output, same Community IDs.
+- **EVE records carry SwiftFlow's `Transaction.communityID`** instead of
+  recomputing it — SwiftBeat's `CommunityID` is deleted.
+- Depends on SwiftPacket's `gopacket-parity` branch (= the `0.2.0` tag),
+  matching SwiftFlow's requirement; `main` upstream was reset to the
+  pre-0.2.0 build, so a branch pin is required until SwiftFlow pins the tag.
+
+### Removed
+- The now-duplicated engine SwiftFlow provides: the HTTP/TLS/SSH analyzers
+  and HTTP framer, the analyzer registry + `AnalysisCollector` internals,
+  `ConnectionTracker`, the DNS tracker, `CommunityID`, the file
+  hasher/MIME sniffer, `ByteScanner`, the dead `DetectionDriver`, and the
+  per-packet decode accessors in `SwiftPacketBridge.swift`
+  (`packetInspection`/`connectionPacket`/`dnsMessageView`/`packetWeirds`).
+  Their unit tests moved with them (coverage is SwiftFlow's): ~15 source
+  files and 7 test files removed; the suite is 230 tests, all green.
+
+### Notes — still remaining
+- **`flows` and `tcp`** stay on SwiftBeat's `FlowTracker` /
+  `TCPReassembler`. The unblocking SwiftFlow events now exist
+  (`activeFlows`, `stream`); what remains is display-format plumbing
+  (the `flows` capture-relative time window, the `tcp` byte preview).
+- **The capture bridge** (`openFileSource`/`defragmented`/…) still
+  duplicates SwiftFlow's; switching to SwiftFlow's needs `import SwiftFlow`
+  across the CLI/test call sites. Both are tracked in
+  `Docs/SwiftFlowPlan.md` §13.
+
 ## [0.33.0] - 2026-07-09
 
 Adopt **SwiftFlow** — the stateful monitoring middle layer — for the

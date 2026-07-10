@@ -17,10 +17,15 @@ let package = Package(
         .executable(name: "swiftbeat", targets: ["swiftbeat"]),
     ],
     dependencies: [
-        // SwiftPacket has no tagged release yet, so track main for now.
-        // Once a 0.1.0 tag exists, pin it:
-        //   .package(url: "https://github.com/descendency/SwiftPacket.git", exact: "0.1.0")
-        .package(url: "https://github.com/descendency/SwiftPacket.git", branch: "main"),
+        // SwiftPacket's 0.2.0 work (StackDecoder slots, checksum validation,
+        // fingerprints, the CapturedPacket defrag round-trip, the HTTP
+        // framer) lives on its `gopacket-parity` branch — upstream `main`
+        // was reset to the pre-0.2.0 initial build. It is also tagged
+        // `0.2.0` (same commit). We track the branch to match SwiftFlow's
+        // requirement (SwiftPM can't mix a branch and a version pin for the
+        // same package); once SwiftFlow pins the tag, switch both to:
+        //   .package(url: "https://github.com/descendency/SwiftPacket.git", exact: "0.2.0")
+        .package(url: "https://github.com/descendency/SwiftPacket.git", branch: "gopacket-parity"),
         // The stateful monitoring middle layer: decode-once sessions,
         // reassembly, flow tracking, analyzers. Tracks main until tagged.
         .package(url: "https://github.com/descendency/SwiftFlow.git", branch: "main"),
