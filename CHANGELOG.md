@@ -6,6 +6,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+- **Linux build**: `ElasticsearchOutput` now conditionally imports
+  `FoundationNetworking`, where `URLSession`/`URLRequest`/
+  `HTTPURLResponse` live in swift-corelibs-foundation. Verified in the
+  `swift:6.1` container (the CI image): full build + 212 tests pass.
+
 ## [0.36.1] - 2026-07-10
 
 ### Changed
