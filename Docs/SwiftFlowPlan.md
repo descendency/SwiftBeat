@@ -11,10 +11,11 @@ requirements.*
 > `DecodedSession`, event-model `TCPReassembler`, `FlowTable`,
 > `FlowEngine`/`FlowEventBus`, `FlowEvent`, the analyzers, and
 > `SwiftFlowZeek`/`SwiftFlowEVE` renderers. SwiftBeat's **core analysis
-> path and every stateful command (`http`/`tls`/`monitor`/`conn`/`dns`/
-> `flows`/`tcp`) has been migrated onto it** (v0.35.0): the engine
-> decodes once, and a single adapter (`SwiftFlowAdapter.swift`) maps
-> `FlowEvent` → SwiftBeat's `NetworkEvent`. The migration status and
+> path, every stateful command (`http`/`tls`/`monitor`/`conn`/`dns`/
+> `flows`/`tcp`), and the capture bridge have been migrated onto it**
+> (complete as of v0.36.0): the engine decodes once, and a single adapter
+> (`SwiftFlowAdapter.swift`) maps `FlowEvent` → SwiftBeat's
+> `NetworkEvent`. The migration status and
 > the concrete library recommendations that came out of it are in
 > **§13–14 below**.
 
@@ -494,13 +495,18 @@ Distilled from phases 0–33 so they're not re-learned:
   vocabulary is SwiftFlow's, re-exported under the old names.
   **212 tests pass.**
 
-### Remaining
-| Path today | Migrates to | Remaining work |
-| --- | --- | --- |
-| capture bridge: SwiftBeat `openFileSource`/`defragmented`/`captureLossReport` | SwiftFlow's equivalents | `import SwiftFlow` across CLI/test call sites (task #18) |
+- **Capture bridge unified** (v0.36.0): `SwiftPacketBridge.swift` is now
+  thin forwards to SwiftFlow's identical seam (typealiased
+  `FileSource`/`CaptureLossReport`; `defragmented` wraps SwiftFlow's
+  raw-IP adapter, retiring the synthetic-Ethernet re-framing hack). Only
+  interface enumeration still calls SwiftPacket directly — SwiftFlow has
+  no device seam.
 
-`sniff` uses `Sniffer` (a raw packet dump), which is independent of the
-engine, not duplicated machinery — it stays.
+### Remaining
+Nothing. The migration is complete: every stateful path and the capture
+bridge are SwiftFlow's, and SwiftBeat keeps only its own altitude —
+rules, policy, log schemas, and the CLI. (`sniff` uses `Sniffer`, a raw
+packet dump independent of the engine — never duplication.)
 
 ## 14. Recommendations for SwiftFlow / SwiftPacket
 

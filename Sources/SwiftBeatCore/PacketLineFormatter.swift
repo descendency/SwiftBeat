@@ -30,7 +30,7 @@ public struct PacketLineFormatter {
     public func record(index: Int, for captured: CapturedPacket) -> PacketRecord {
         let packet = captured.decoded(using: registry)
         let summary = packet.summary
-        let bytes = captured.byteCount
+        let bytes = captured.data.count
 
         var line = "#\(index)\t\(bytes) B"
         if let endpoints = endpoints(of: packet) {

@@ -6,6 +6,31 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-07-10
+
+Unify the capture bridge on SwiftFlow — the last duplicated code. The
+migration that started in 0.33.0 is complete: SwiftBeat now contains only
+what belongs at its altitude (rules, policy, log schemas, CLI).
+
+### Changed
+- **`SwiftPacketBridge.swift` forwards to SwiftFlow's identical seam**:
+  `openFileSource`/`openLiveSource`/`captureLossReport` are thin forwards,
+  `FileSource`/`CaptureLossReport` are typealiases, and `defragmented(_:)`
+  wraps SwiftFlow's `.defragmented()` adapter. Only interface enumeration
+  (`availableInterfaces`) still calls SwiftPacket directly — SwiftFlow has
+  no device seam.
+- A datagram reassembled from fragments is now delivered as a bare IP
+  packet (`LinkType.raw`, decoded natively by the standard registry)
+  instead of re-framed in a synthetic Ethernet header — SwiftFlow's
+  cleaner design. No consumer noticed: all defrag call sites feed
+  SwiftFlow's decode-once session, and the fragmentation tests pass
+  unchanged.
+
+### Removed
+- SwiftBeat's `DefragmentingPackets` adapter (fast-path fragment check,
+  synthetic Ethernet re-framing) and the ~100-line `openFileSource` body —
+  all SwiftFlow's now. 212 tests, all green.
+
 ## [0.35.0] - 2026-07-10
 
 Complete the command migration: `flows` and `tcp` — the last two commands
