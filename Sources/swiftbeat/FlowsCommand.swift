@@ -58,16 +58,14 @@ struct Flows: AsyncParsableCommand {
         let expression = filter.isEmpty ? nil : filter.joined(separator: " ")
         let interfaceName = interface
         let filePath = read
-        let trackerConfiguration = FlowTracker.Configuration(
-            reportInterval: .seconds(interval),
-            timeout: .seconds(timeout)
-        )
+        let reportInterval = interval
+        let flowTimeout = timeout
         let emitJSON = json
 
         let captureTask = Task { () -> FlowSummary in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let emit: (FlowRecord) -> Void = { record in
+            let emit: @Sendable (FlowRecord) -> Void = { record in
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
                 if emitJSON,
                    let data = try? encoder.encode(record),
                    let line = String(data: data, encoding: .utf8) {
@@ -77,7 +75,10 @@ struct Flows: AsyncParsableCommand {
                 }
             }
 
-            let collector = FlowCollector(trackerConfiguration: trackerConfiguration)
+            let collector = FlowCollector(
+                reportInterval: .seconds(reportInterval),
+                timeout: .seconds(flowTimeout)
+            )
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
                 return try await collector.run(defragmented(reader.packets()), emit: emit)

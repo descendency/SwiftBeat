@@ -11,11 +11,14 @@ struct TCPReassemblyCollectorTests {
         defer { try? FileManager.default.removeItem(at: url) }
 
         let reader = try openFileSource(path: url.path, filter: nil)
-        var events: [TCPStreamEvent] = []
-        let summary = try await TCPReassemblyCollector().run(reader.packets()) {
-            events.append($0)
+        final class Box: @unchecked Sendable {
+            var events: [TCPStreamEvent] = []
         }
-        return (summary, events)
+        let box = Box()
+        let summary = try await TCPReassemblyCollector().run(reader.packets()) {
+            box.events.append($0)
+        }
+        return (summary, box.events)
     }
 
     private func reassembled(
@@ -63,13 +66,14 @@ struct TCPReassemblyCollectorTests {
         #expect(reassembled(events, .clientToServer) == "GET /hi\r\n\r\n")
         #expect(reassembled(events, .serverToClient) == "HTTP/1.0 200\r\n")
 
-        // Client identity comes from the SYN.
+        // Client identity comes from the SYN. (The endpoints are
+        // SwiftFlow's, so compare their rendered form.)
         guard case let .opened(id) = events.first else {
             Issue.record("expected opened first")
             return
         }
-        #expect(id.client == Endpoint(address: "10.0.0.2", port: 49152))
-        #expect(id.server == Endpoint(address: "93.184.216.34", port: 80))
+        #expect(id.client.description == "10.0.0.2:49152")
+        #expect(id.server.description == "93.184.216.34:80")
     }
 
     @Test("An unfinished connection is reported as still open at flush")

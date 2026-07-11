@@ -31,7 +31,7 @@ struct AnalysisEngineTests {
             }
         }
 
-        let engine = AnalysisEngine(registry: AnalyzerRegistry())
+        let engine = AnalysisEngine()
         let summary = try await engine.run(reader.packets(), bus: bus)
 
         #expect(summary.packets == 3)

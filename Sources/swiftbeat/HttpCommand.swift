@@ -44,11 +44,8 @@ struct Http: AsyncParsableCommand {
     }
 
     func run() async throws {
-        var registry = AnalyzerRegistry()
-        registry.register(HTTPConnectionAnalyzer.self)
         let expression = filter.isEmpty ? "tcp port 80" : filter.joined(separator: " ")
         try await AnalysisRunner.run(
-            registry: registry,
             interface: interface,
             read: read,
             filterExpression: expression,

@@ -56,26 +56,26 @@ struct Conn: AsyncParsableCommand {
         let interfaceName = interface
         let filePath = read
         let emitJSON = json
-        let configuration = ConnectionTracker.Configuration(inactivityTimeout: .seconds(timeout))
 
         if !emitJSON {
             print(ConnectionRecord.logHeader)
         }
 
         let captureTask = Task { () -> ConnectionSummary in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let emit: (ConnectionRecord) -> Void = { record in
-                if emitJSON,
-                   let data = try? encoder.encode(record),
-                   let line = String(data: data, encoding: .utf8) {
-                    print(line)
+            let emit: @Sendable (ConnectionRecord) -> Void = { record in
+                if emitJSON {
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                    if let data = try? encoder.encode(record),
+                       let line = String(data: data, encoding: .utf8) {
+                        print(line)
+                    }
                 } else {
                     print(record.logLine)
                 }
             }
 
-            let collector = ConnectionCollector(configuration: configuration)
+            let collector = ConnectionCollector(inactivityTimeout: .seconds(timeout))
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
                 return try await collector.run(defragmented(reader.packets()), emit: emit)

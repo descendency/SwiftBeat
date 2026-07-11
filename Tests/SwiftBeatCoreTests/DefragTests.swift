@@ -18,10 +18,12 @@ struct DefragTests {
         defer { try? FileManager.default.removeItem(at: url) }
 
         let reader = try openFileSource(path: url.path, filter: nil)
-        var events: [TransactionEvent] = []
+        final class Box: @unchecked Sendable { var events: [TransactionEvent] = [] }
+        let box = Box()
         let summary = try await DNSTransactionCollector().run(
             defragmented(reader.packets())
-        ) { events.append($0) }
+        ) { box.events.append($0) }
+        let events = box.events
 
         // Downstream saw two packets: the reassembled query, the response.
         #expect(summary.totalPackets == 2)

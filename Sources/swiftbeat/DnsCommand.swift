@@ -61,27 +61,23 @@ struct Dns: AsyncParsableCommand {
             : filter.joined(separator: " ")
         let interfaceName = interface
         let filePath = read
-        let trackerConfiguration = DNSTransactionTracker.Configuration(
-            timeout: .seconds(timeout)
-        )
         let emitJSON = json
 
         let captureTask = Task { () -> DNSSummary in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let emit: (TransactionEvent) -> Void = { event in
-                if emitJSON,
-                   let data = try? encoder.encode(event),
-                   let line = String(data: data, encoding: .utf8) {
-                    print(line)
+            let emit: @Sendable (TransactionEvent) -> Void = { event in
+                if emitJSON {
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                    if let data = try? encoder.encode(event),
+                       let line = String(data: data, encoding: .utf8) {
+                        print(line)
+                    }
                 } else {
                     print(event.textLine)
                 }
             }
 
-            let collector = DNSTransactionCollector(
-                trackerConfiguration: trackerConfiguration
-            )
+            let collector = DNSTransactionCollector(timeout: .seconds(timeout))
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
                 return try await collector.run(defragmented(reader.packets()), emit: emit)

@@ -76,11 +76,7 @@ struct Notices: AsyncParsableCommand {
         // so address-keyed policy tables don't grow without bound.
         let stateCap = maxState ?? (read == nil ? 100_000 : 0)
 
-        var registry = AnalyzerRegistry()
-        registry.register(HTTPConnectionAnalyzer.self)
-        registry.register(TLSConnectionAnalyzer.self)
-        registry.register(SSHConnectionAnalyzer.self)
-        let analysis = AnalysisEngine(registry: registry)
+        let analysis = AnalysisEngine()
 
         if noticeLogPath == nil {
             print(Notice.logHeader)

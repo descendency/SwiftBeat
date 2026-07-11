@@ -44,12 +44,8 @@ struct Tls: AsyncParsableCommand {
     }
 
     func run() async throws {
-        var registry = AnalyzerRegistry()
-        registry.register(TLSConnectionAnalyzer.self)
-        registry.register(SSHConnectionAnalyzer.self)
         let expression = filter.isEmpty ? "tcp port 443" : filter.joined(separator: " ")
         try await AnalysisRunner.run(
-            registry: registry,
             interface: interface,
             read: read,
             filterExpression: expression,

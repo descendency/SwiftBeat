@@ -6,6 +6,154 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+- **Linux build**: `ElasticsearchOutput` now conditionally imports
+  `FoundationNetworking`, where `URLSession`/`URLRequest`/
+  `HTTPURLResponse` live in swift-corelibs-foundation. Verified in the
+  `swift:6.1` container (the CI image): full build + 212 tests pass.
+
+## [0.36.1] - 2026-07-10
+
+### Changed
+- **Dependencies resolve by version, not branch** — closing §14
+  recommendation #1 (the "biggest operational risk"). SwiftFlow is tagged
+  `0.1.0` (pinning SwiftPacket `from: "0.2.0"` itself), and SwiftBeat
+  pins `SwiftFlow from: "0.1.0"` and `SwiftPacket from: "0.2.0"`. The
+  resolved revisions are unchanged; upstream pushes can no longer move
+  this build.
+
+## [0.36.0] - 2026-07-10
+
+Unify the capture bridge on SwiftFlow — the last duplicated code. The
+migration that started in 0.33.0 is complete: SwiftBeat now contains only
+what belongs at its altitude (rules, policy, log schemas, CLI).
+
+### Changed
+- **`SwiftPacketBridge.swift` forwards to SwiftFlow's identical seam**:
+  `openFileSource`/`openLiveSource`/`captureLossReport` are thin forwards,
+  `FileSource`/`CaptureLossReport` are typealiases, and `defragmented(_:)`
+  wraps SwiftFlow's `.defragmented()` adapter. Only interface enumeration
+  (`availableInterfaces`) still calls SwiftPacket directly — SwiftFlow has
+  no device seam.
+- A datagram reassembled from fragments is now delivered as a bare IP
+  packet (`LinkType.raw`, decoded natively by the standard registry)
+  instead of re-framed in a synthetic Ethernet header — SwiftFlow's
+  cleaner design. No consumer noticed: all defrag call sites feed
+  SwiftFlow's decode-once session, and the fragmentation tests pass
+  unchanged.
+
+### Removed
+- SwiftBeat's `DefragmentingPackets` adapter (fast-path fragment check,
+  synthetic Ethernet re-framing) and the ~100-line `openFileSource` body —
+  all SwiftFlow's now. 212 tests, all green.
+
+## [0.35.0] - 2026-07-10
+
+Complete the command migration: `flows` and `tcp` — the last two commands
+on SwiftBeat's own stateful machinery — now run on SwiftFlow's
+`FlowEngine`, using the `activeFlows` and `stream` events added upstream
+for exactly this.
+
+### Changed
+- **`flows` runs on `FlowEngine`'s `.activeFlows` cadence + `.flow`
+  events.** Records and byte accounting are unchanged; the reported time
+  window is now *capture time* (packet timestamps) instead of processing
+  wall-time, so replaying a pcap reports the window the traffic actually
+  spanned — and `--interval` reports now fire during file replay, which
+  the old wall-clock tracker never could.
+- **`tcp` runs on `FlowEngine`'s `.stream` feed (`streamEvents: true`).**
+  Output is byte-identical. The stream-event vocabulary
+  (`TCPStreamEvent`/`TCPConnectionID`/`TCPDirection`/`TCPCloseReason`)
+  is now SwiftFlow's, re-exported under the same names.
+
+### Removed
+- The flow tracker and TCP reassembler (SwiftFlow's now):
+  `FlowTracker`, `FlowSample`, the old `FlowCollector` internals,
+  `TCPReassembler`, `TCPStream`, `TCPSegment`, `TCPSeq`, and their unit
+  tests (the end-to-end collector tests remain, now exercising the
+  engine-backed collectors). 212 tests, all green.
+
+### Notes
+- Every stateful path in SwiftBeat is now SwiftFlow's. The one remaining
+  duplication is the thin capture bridge
+  (`openFileSource`/`defragmented`/`captureLossReport`), tracked in
+  `Docs/SwiftFlowPlan.md` §13.
+
+## [0.34.0] - 2026-07-09
+
+Continue the SwiftFlow migration now that the upstream recommendations
+landed (SwiftPacket `0.2.0` tag; SwiftFlow's `activeFlows`/`stream`
+events, `Transaction.communityID`, `requestFile`/`responseFile`, and the
+external-alert EVE type).
+
+### Changed
+- **`http`, `tls`, `monitor`, `conn`, and `dns` now run on SwiftFlow's
+  `FlowEngine`.** Their collectors (`AnalysisCollector`,
+  `ConnectionCollector`, `DNSTransactionCollector`) were reimplemented as
+  thin wrappers over the decode-once engine, keeping their
+  `run(source, emit:)` shape and summary types, so the commands and their
+  output pipelines are unchanged. Verified: identical http/dns/conn
+  output, same Community IDs.
+- **EVE records carry SwiftFlow's `Transaction.communityID`** instead of
+  recomputing it — SwiftBeat's `CommunityID` is deleted.
+- Depends on SwiftPacket's `gopacket-parity` branch (= the `0.2.0` tag),
+  matching SwiftFlow's requirement; `main` upstream was reset to the
+  pre-0.2.0 build, so a branch pin is required until SwiftFlow pins the tag.
+
+### Removed
+- The now-duplicated engine SwiftFlow provides: the HTTP/TLS/SSH analyzers
+  and HTTP framer, the analyzer registry + `AnalysisCollector` internals,
+  `ConnectionTracker`, the DNS tracker, `CommunityID`, the file
+  hasher/MIME sniffer, `ByteScanner`, the dead `DetectionDriver`, and the
+  per-packet decode accessors in `SwiftPacketBridge.swift`
+  (`packetInspection`/`connectionPacket`/`dnsMessageView`/`packetWeirds`).
+  Their unit tests moved with them (coverage is SwiftFlow's): ~15 source
+  files and 7 test files removed; the suite is 230 tests, all green.
+
+### Notes — still remaining
+- **`flows` and `tcp`** stay on SwiftBeat's `FlowTracker` /
+  `TCPReassembler`. The unblocking SwiftFlow events now exist
+  (`activeFlows`, `stream`); what remains is display-format plumbing
+  (the `flows` capture-relative time window, the `tcp` byte preview).
+- **The capture bridge** (`openFileSource`/`defragmented`/…) still
+  duplicates SwiftFlow's; switching to SwiftFlow's needs `import SwiftFlow`
+  across the CLI/test call sites. Both are tracked in
+  `Docs/SwiftFlowPlan.md` §13.
+
+## [0.33.0] - 2026-07-09
+
+Adopt **SwiftFlow** — the stateful monitoring middle layer — for the
+core analysis path.
+
+### Changed
+- **`AnalysisEngine` now runs on SwiftFlow's `FlowEngine`.** The
+  `ids`, `logs`, and `notice` commands — the security-critical,
+  most-used path — decode each packet **once** (SwiftFlow's
+  `DecodedSession` over `StackDecoder`) instead of the 4–5 redundant
+  decodes SwiftBeat did per packet. A single new adapter
+  (`SwiftFlowAdapter.swift`) translates SwiftFlow's neutral `FlowEvent`
+  (`packet`/`flow`/`transaction`/`file`/`weird`) into SwiftBeat's
+  `NetworkEvent`, so the detection engine, policy layer, log renderers,
+  and CLI are unchanged. Verified byte-identical: the same Community IDs,
+  file hashes, conn/files/eve output, alerts, and intel notices as
+  before, with all 306 tests green.
+- **Dependencies:** added `SwiftFlow` (tracking `main`); bumped
+  `SwiftPacket` to the `main` revision SwiftFlow requires (it now ships
+  the stateless HTTP framer in `HTTP.swift` — one of the "push pure
+  functions down into SwiftPacket" recommendations, realized upstream).
+
+### Notes — remaining migration (follow-up)
+- The standalone commands `http`/`tls`/`monitor`/`dns`/`conn` still run
+  on SwiftBeat's own analyzers/trackers/collectors; `flows`/`tcp`/`sniff`
+  use features SwiftFlow doesn't yet expose (periodic active-flow
+  snapshots, raw reassembled-stream preview). Migrating the first group
+  and deleting the now-duplicated engine code (analyzers, registry,
+  `ConnectionTracker`, `DNSTransactions`, `CommunityID`, `Files`
+  hasher/sniffer, `ByteScanner`) — plus their unit tests, whose coverage
+  moves to SwiftFlow — is a mechanical follow-up tracked in
+  `Docs/SwiftFlowPlan.md`. It was left out of this change to keep the
+  suite green rather than land a large cascading deletion.
+
 ## [0.32.0] - 2026-07-09
 
 Track C complete — the Zeek-depth work lands.

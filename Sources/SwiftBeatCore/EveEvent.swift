@@ -237,14 +237,9 @@ extension EveEventRecord {
         )
     }
 
-    /// The Community ID for a transaction's 5-tuple (ports treated as 0
-    /// when absent, e.g. for a UDP DNS transaction that carries them).
+    /// The Community ID for a transaction — carried from SwiftFlow, which
+    /// computes it once from the flow's 5-tuple.
     static func communityID(for event: TransactionEvent) -> String? {
-        guard let proto = CommunityID.protocolNumber(for: event.transport) else { return nil }
-        return CommunityID.compute(
-            proto: proto,
-            sourceAddress: event.client.address, sourcePort: event.client.port,
-            destinationAddress: event.server.address, destinationPort: event.server.port
-        )
+        event.communityID
     }
 }

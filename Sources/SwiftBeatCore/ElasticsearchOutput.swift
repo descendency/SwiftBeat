@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(FoundationNetworking)
+// On Linux, URLSession/URLRequest/HTTPURLResponse live in the separate
+// FoundationNetworking module of swift-corelibs-foundation.
+import FoundationNetworking
+#endif
 
 /// Builds Elasticsearch `_bulk` request bodies. Pure and injectable, so
 /// the exact NDJSON wire format is unit-testable without a server.

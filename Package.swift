@@ -17,10 +17,14 @@ let package = Package(
         .executable(name: "swiftbeat", targets: ["swiftbeat"]),
     ],
     dependencies: [
-        // SwiftPacket has no tagged release yet, so track main for now.
-        // Once a 0.1.0 tag exists, pin it:
-        //   .package(url: "https://github.com/descendency/SwiftPacket.git", exact: "0.1.0")
-        .package(url: "https://github.com/descendency/SwiftPacket.git", branch: "main"),
+        // SwiftPacket 0.2.0: StackDecoder slots, checksum validation,
+        // fingerprints, the CapturedPacket defrag round-trip, the HTTP
+        // framer. Matches SwiftFlow's own pin, so the graph resolves to
+        // one revision.
+        .package(url: "https://github.com/descendency/SwiftPacket.git", from: "0.2.0"),
+        // The stateful monitoring middle layer: decode-once sessions,
+        // reassembly, flow tracking, analyzers, the capture bridge.
+        .package(url: "https://github.com/descendency/SwiftFlow.git", from: "0.1.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // File hashing (files framework). On Apple platforms the system
         // CryptoKit is used; on Linux swift-crypto provides the same API
@@ -34,6 +38,7 @@ let package = Package(
             name: "SwiftBeatCore",
             dependencies: [
                 .product(name: "SwiftPacket", package: "SwiftPacket"),
+                .product(name: "SwiftFlow", package: "SwiftFlow"),
                 .product(
                     name: "Crypto", package: "swift-crypto",
                     condition: .when(platforms: [.linux])),

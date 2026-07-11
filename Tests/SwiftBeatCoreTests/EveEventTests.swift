@@ -12,7 +12,7 @@ struct EveEventTests {
 
     @Test("An HTTP transaction becomes an http event record")
     func http() throws {
-        let event = TransactionEvent(
+        var event = TransactionEvent(
             type: "http", transport: "tcp",
             client: Endpoint(address: "10.0.0.2", port: 50000),
             server: Endpoint(address: "93.184.216.34", port: 80),
@@ -25,6 +25,9 @@ struct EveEventTests {
                 .httpStatus: Array("200".utf8),
             ]
         )
+        // SwiftFlow stamps the Community ID onto the transaction; EVE
+        // carries it through.
+        event.communityID = "1:Pswk8dA4RFH+7jmN7iIyTX7yKSs="
         let record = try #require(EveEventRecord(event: event, date: Date(timeIntervalSince1970: 1_700_000_000)))
         let obj = try object(record)
         #expect(obj["event_type"] as? String == "http")
@@ -32,7 +35,7 @@ struct EveEventTests {
         #expect(obj["src_ip"] as? String == "10.0.0.2")
         #expect(obj["dest_port"] as? Int == 80)
         #expect(obj["proto"] as? String == "TCP")
-        // community_id is the computed flow hash (v1), not the UID.
+        // community_id is carried from the transaction (v1 flow hash).
         #expect((obj["community_id"] as? String)?.hasPrefix("1:") == true)
         let http = obj["http"] as! [String: Any]
         #expect(http["hostname"] as? String == "example.com")

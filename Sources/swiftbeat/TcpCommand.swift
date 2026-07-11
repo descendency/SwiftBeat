@@ -59,33 +59,34 @@ struct Tcp: AsyncParsableCommand {
         let interfaceName = interface
         let filePath = read
         let previewBytes = preview
-        let reassemblerConfiguration = TCPReassembler.Configuration(
-            idleTimeout: .seconds(timeout)
-        )
+        let idleTimeout = timeout
 
         let captureTask = Task { () -> (TCPSummary, [ConnectionAccumulator]) in
-            var accumulators: [TCPConnectionID: ConnectionAccumulator] = [:]
-            var order: [TCPConnectionID] = []
+            // Reference-typed so the @Sendable emit closure can mutate it;
+            // the engine's bus runs handlers serially in one task.
+            final class Accumulators: @unchecked Sendable {
+                var byID: [TCPConnectionID: ConnectionAccumulator] = [:]
+                var order: [TCPConnectionID] = []
+            }
+            let accumulators = Accumulators()
 
-            let emit: (TCPStreamEvent) -> Void = { event in
+            let emit: @Sendable (TCPStreamEvent) -> Void = { event in
                 switch event {
                 case .opened(let id):
-                    if accumulators[id] == nil {
-                        accumulators[id] = ConnectionAccumulator(id: id)
-                        order.append(id)
+                    if accumulators.byID[id] == nil {
+                        accumulators.byID[id] = ConnectionAccumulator(id: id)
+                        accumulators.order.append(id)
                     }
                 case .data(let id, let direction, let data):
-                    accumulators[id]?.add(data, direction: direction, keeping: previewBytes)
+                    accumulators.byID[id]?.add(data, direction: direction, keeping: previewBytes)
                 case .gap(let id, let direction, let length):
-                    accumulators[id]?.addGap(length, direction: direction)
+                    accumulators.byID[id]?.addGap(length, direction: direction)
                 case .closed(let id, let reason):
-                    accumulators[id]?.close(reason)
+                    accumulators.byID[id]?.close(reason)
                 }
             }
 
-            let collector = TCPReassemblyCollector(
-                reassemblerConfiguration: reassemblerConfiguration
-            )
+            let collector = TCPReassemblyCollector(idleTimeout: .seconds(idleTimeout))
             let summary: TCPSummary
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
@@ -97,7 +98,7 @@ struct Tcp: AsyncParsableCommand {
                 )
                 summary = try await collector.run(defragmented(capture.packets()), emit: emit)
             }
-            return (summary, order.compactMap { accumulators[$0] })
+            return (summary, accumulators.order.compactMap { accumulators.byID[$0] })
         }
 
         let sigintSource = installInterruptHandler(cancelling: captureTask)
