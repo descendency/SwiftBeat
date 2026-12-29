@@ -16,6 +16,7 @@ public struct Alert: Codable, Sendable, Equatable {
     public let sourcePort: UInt16?
     public let destinationAddress: String
     public let destinationPort: UInt16?
+    public var transport: String? = nil
     public let timestampSeconds: Double?
 
     public init(
@@ -30,7 +31,7 @@ public struct Alert: Codable, Sendable, Equatable {
         sourcePort: UInt16?,
         destinationAddress: String,
         destinationPort: UInt16?,
-        timestampSeconds: Double?
+        timestampSeconds: Double?, transport: String? = nil
     ) {
         self.sid = sid
         self.rev = rev
@@ -44,6 +45,7 @@ public struct Alert: Codable, Sendable, Equatable {
         self.destinationAddress = destinationAddress
         self.destinationPort = destinationPort
         self.timestampSeconds = timestampSeconds
+        self.transport = transport
     }
 
     /// A human-readable one-liner, in the spirit of Suricata's fast.log.
@@ -92,9 +94,6 @@ public struct Alert: Codable, Sendable, Equatable {
     /// `fast.log` timestamp: `MM/DD/YYYY-HH:MM:SS.ffffff`.
     private static func fastLogTimestamp(_ epoch: Double?) -> String {
         guard let epoch else { return "" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MM/dd/yyyy-HH:mm:ss.SSSSSS"
-        return formatter.string(from: Date(timeIntervalSince1970: epoch))
+        return LogFormatting.fastLogTimestamp(Date(timeIntervalSince1970: epoch))
     }
 }

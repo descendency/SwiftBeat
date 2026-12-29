@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
@@ -64,10 +65,10 @@ struct Dns: AsyncParsableCommand {
         let emitJSON = json
 
         let captureTask = Task { () -> DNSSummary in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             let emit: @Sendable (TransactionEvent) -> Void = { event in
                 if emitJSON {
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
                     if let data = try? encoder.encode(event),
                        let line = String(data: data, encoding: .utf8) {
                         print(line)
@@ -94,6 +95,6 @@ struct Dns: AsyncParsableCommand {
         defer { sigintSource.cancel() }
 
         let summary = try await captureTask.value
-        print(summary.summaryText)
+        writeStandardError(summary.summaryText)
     }
 }

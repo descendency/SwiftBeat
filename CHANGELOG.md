@@ -6,6 +6,16 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- Adopt SwiftFlow 0.10.x and SwiftPacket 0.6.x. Import SwiftBeatCapture for
+  capture helpers. SwiftBeatCore and SwiftBeatDetect no longer require libpcap.
+- Move Zeek and EVE schemas to SwiftBeatZeek and SwiftBeatEVE. See the
+  [migration guide](Docs/Reporting.md) before upgrading log consumers.
+- Preserve all transaction buffers and both file directions for inspection.
+  Match JA4 and JA4S with `ja4.hash` and `ja4s.hash`, and check QUIC SNI
+  and fingerprints against intelligence feeds.
+
+
 ### Fixed
 - **Linux build**: `ElasticsearchOutput` now conditionally imports
   `FoundationNetworking`, where `URLSession`/`URLRequest`/

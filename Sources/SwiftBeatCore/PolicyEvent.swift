@@ -55,11 +55,12 @@ extension PolicyEvent {
             case "http": events.append(httpRequest(transaction, ts: ts))
             case "dns": events.append(dnsRequest(transaction, ts: ts))
             case "tls": events.append(sslEstablished(transaction, ts: ts))
+            case "ssh": events.append(sshEstablished(transaction, ts: ts))
             default: break
             }
             // A transaction that carried a file also raises a file_hash
             // event, so a policy can flag a downloaded hash or MIME type.
-            if let file = transaction.file {
+            for file in transaction.files {
                 events.append(fileHash(transaction, file: file, ts: ts))
             }
             return events
@@ -125,6 +126,7 @@ extension PolicyEvent {
     private static func fileHash(_ event: TransactionEvent, file: FileInfo, ts: Double) -> PolicyEvent {
         var fields = endpointFields(client: event.client, server: event.server)
         fields["uid"] = event.uid.map(PolicyValue.string) ?? .unset
+        fields["is_orig"] = .bool(file.fromClient)
         fields["fuid"] = .string(file.fuid)
         fields["source"] = .string(file.source)
         fields["mime_type"] = file.mimeType.map(PolicyValue.string) ?? .unset
@@ -138,6 +140,8 @@ extension PolicyEvent {
         var fields = endpointFields(client: event.client, server: event.server)
         fields["uid"] = event.uid.map(PolicyValue.string) ?? .unset
         fields["server_name"] = event.inspectionText(.tlsSni).map(PolicyValue.string) ?? .unset
+        fields["ja4"] = event.inspectionText(.tlsJa4).map(PolicyValue.string) ?? .unset
+        fields["ja4s"] = event.inspectionText(.tlsJa4s).map(PolicyValue.string) ?? .unset
         fields["ja3"] = event.inspectionText(.tlsJa3).map(PolicyValue.string) ?? .unset
         fields["ja3s"] = event.inspectionText(.tlsJa3s).map(PolicyValue.string) ?? .unset
         fields["next_protocol"] = event.inspectionText(.tlsAlpn).map(PolicyValue.string) ?? .unset
@@ -145,7 +149,8 @@ extension PolicyEvent {
         // "version, cipher" response as a fallback for older events.
         var version = event.inspectionText(.tlsVersion)
         var cipher = event.inspectionText(.tlsCipher)
-        if version == nil || cipher == nil, let response = event.response {
+        if version == nil || cipher == nil, event.status != .error,
+           let response = event.response, response.contains(", ") {
             let parts = response.components(separatedBy: ", ")
             version = version ?? parts.first
             cipher = cipher ?? (parts.count > 1 ? parts[1] : nil)
@@ -169,5 +174,15 @@ extension PolicyEvent {
             fields["cert_chain_len"] = .unset
         }
         return PolicyEvent(name: "ssl_established", ts: ts, fields: fields)
+    }
+
+    private static func sshEstablished(_ event: TransactionEvent, ts: Double) -> PolicyEvent {
+        var fields = endpointFields(client: event.client, server: event.server)
+        fields["uid"] = event.uid.map(PolicyValue.string) ?? .unset
+        fields["client"] = event.inspectionText(.sshClientVersion).map(PolicyValue.string) ?? .unset
+        fields["server"] = event.inspectionText(.sshServerVersion).map(PolicyValue.string) ?? .unset
+        fields["hassh"] = event.inspectionText(.sshHassh).map(PolicyValue.string) ?? .unset
+        fields["hassh_server"] = event.inspectionText(.sshHasshServer).map(PolicyValue.string) ?? .unset
+        return PolicyEvent(name: "ssh_established", ts: ts, fields: fields)
     }
 }

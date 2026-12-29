@@ -232,4 +232,28 @@ struct DetectionEngineTests {
             src: "203.0.113.5", srcPort: 22, dst: "192.168.1.10", dstPort: 40000, payload: "x"
         )).count == 1)
     }
+
+    @Test("Unknown sticky buffers and dotted keywords with values defer safely")
+    func unknownBuffersAndDottedKeywordsDefer() {
+        let e = engine("""
+            alert tls any any -> any any (msg:"old tls"; tls.version:1.0; sid:50;)
+            alert http any any -> any any (msg:"negated unknown"; http.protocol; content:!"HTTP/1.1"; sid:51;)
+            alert http any any -> any any (msg:"file_data"; file_data; content:!"ok"; sid:52;)
+            """)
+        #expect(e.stats.deferredForKeyword == 3)
+        #expect(e.stats.transactionRules == 0)
+        #expect(e.inspect(httpTransaction(uri: "/"), at: Date()).isEmpty)
+    }
+
+    @Test("Duplicate SIDs with distinct pcre patterns do not overwrite each other")
+    func duplicateSidPcreIsolation() {
+        let e = engine(##"""
+            alert tcp any any -> any any (msg:"alpha"; pcre:"/alpha/"; sid:99;)
+            alert tcp any any -> any any (msg:"beta"; pcre:"/beta/"; sid:99;)
+            """##)
+        let alphaAlerts = e.inspect(packet(payload: "hello alpha"))
+        #expect(alphaAlerts.map(\.message) == ["alpha"])
+        let betaAlerts = e.inspect(packet(payload: "hello beta"))
+        #expect(betaAlerts.map(\.message) == ["beta"])
+    }
 }

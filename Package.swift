@@ -9,45 +9,39 @@ let package = Package(
         .macOS(.v13)
     ],
     products: [
-        // The reusable engine: flows, reassembly, analyzers (later phases).
+        .library(name: "SwiftBeatEVE", targets: ["SwiftBeatEVE"]),
+        .library(name: "SwiftBeatZeek", targets: ["SwiftBeatZeek"]),
+        .library(name: "SwiftBeatCapture", targets: ["SwiftBeatCapture"]),
         .library(name: "SwiftBeatCore", targets: ["SwiftBeatCore"]),
-        // The detection engine: rule language and (later) matching.
+        // Rule parsing and matching.
         .library(name: "SwiftBeatDetect", targets: ["SwiftBeatDetect"]),
         // The command-line daemon.
         .executable(name: "swiftbeat", targets: ["swiftbeat"]),
     ],
     dependencies: [
-        // SwiftPacket 0.2.0: StackDecoder slots, checksum validation,
-        // fingerprints, the CapturedPacket defrag round-trip, the HTTP
-        // framer. Matches SwiftFlow's own pin, so the graph resolves to
-        // one revision.
-        .package(url: "https://github.com/descendency/SwiftPacket.git", from: "0.2.0"),
-        // The stateful monitoring middle layer: decode-once sessions,
-        // reassembly, flow tracking, analyzers, the capture bridge.
-        .package(url: "https://github.com/descendency/SwiftFlow.git", from: "0.1.0"),
+        .package(url: "https://github.com/descendency/SwiftPacket.git", .upToNextMinor(from: "0.6.0")),
+        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.10.0")),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
-        // File hashing (files framework). On Apple platforms the system
-        // CryptoKit is used; on Linux swift-crypto provides the same API
-        // under `import Crypto` — the same split SwiftPacket uses.
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
     ],
     targets: [
-        // Core engine. Everything testable lives here; the executable
-        // stays a thin shell around it.
+        .target(name: "SwiftBeatEVE", dependencies: [.product(name: "SwiftFlowCore", package: "SwiftFlow")]),
+        .target(name: "SwiftBeatZeek", dependencies: [.product(name: "SwiftFlowCore", package: "SwiftFlow")]),
+        .target(name: "SwiftBeatCapture", dependencies: [
+            .product(name: "SwiftPacket", package: "SwiftPacket"),
+            .product(name: "SwiftFlow", package: "SwiftFlow"),
+        ]),
         .target(
             name: "SwiftBeatCore",
             dependencies: [
-                .product(name: "SwiftPacket", package: "SwiftPacket"),
-                .product(name: "SwiftFlow", package: "SwiftFlow"),
-                .product(
-                    name: "Crypto", package: "swift-crypto",
-                    condition: .when(platforms: [.linux])),
+                .product(name: "SwiftPacketCore", package: "SwiftPacket"),
+                .product(name: "SwiftFlowCore", package: "SwiftFlow"),
+                "SwiftBeatZeek", "SwiftBeatEVE",
             ]
         ),
         .executableTarget(
             name: "swiftbeat",
             dependencies: [
-                "SwiftBeatCore",
+                "SwiftBeatCore", "SwiftBeatCapture",
                 "SwiftBeatDetect",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
@@ -57,7 +51,7 @@ let package = Package(
         // packets and transactions, which is why it depends on core.
         .target(
             name: "SwiftBeatDetect",
-            dependencies: ["SwiftBeatCore"]
+            dependencies: ["SwiftBeatCore", "SwiftBeatEVE", .product(name: "SwiftFlowCore", package: "SwiftFlow")]
         ),
         // Tests use Swift Testing (@Test / #expect), matching SwiftPacket.
         // SwiftPacket is declared explicitly because BootstrapTests
@@ -65,7 +59,7 @@ let package = Package(
         .testTarget(
             name: "SwiftBeatCoreTests",
             dependencies: [
-                "SwiftBeatCore",
+                "SwiftBeatCore", "SwiftBeatCapture", "SwiftBeatZeek", "SwiftBeatEVE", .product(name: "SwiftFlowCore", package: "SwiftFlow"),
                 .product(name: "SwiftPacket", package: "SwiftPacket"),
             ]
         ),

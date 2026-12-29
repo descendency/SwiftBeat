@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
@@ -62,10 +63,10 @@ struct Conn: AsyncParsableCommand {
         }
 
         let captureTask = Task { () -> ConnectionSummary in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             let emit: @Sendable (ConnectionRecord) -> Void = { record in
                 if emitJSON {
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
                     if let data = try? encoder.encode(record),
                        let line = String(data: data, encoding: .utf8) {
                         print(line)

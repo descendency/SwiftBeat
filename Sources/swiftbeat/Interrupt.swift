@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import SwiftBeatCore
 
 /// Counts Ctrl-C presses behind a lock so the signal handler can be
 /// `@Sendable` under Swift 6 strict concurrency.
@@ -34,7 +35,7 @@ func installInterruptHandler<Success: Sendable>(
     )
     source.setEventHandler {
         if state.bump() == 1 {
-            print("\nStopping capture… (Ctrl-C again to force quit)")
+            writeStandardError("\nStopping capture… (Ctrl-C again to force quit)")
             task.cancel()
         } else {
             exit(130)

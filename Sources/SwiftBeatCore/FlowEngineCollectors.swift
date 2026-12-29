@@ -1,6 +1,6 @@
 import Foundation
-import SwiftPacket
-import SwiftFlow
+import SwiftPacketCore
+import SwiftFlowCore
 
 // ─────────────────────────────────────────────────────────────────────
 // The standalone-command collectors, reimplemented over SwiftFlow's
@@ -11,11 +11,11 @@ import SwiftFlow
 
 /// Standard app-layer analyzers registered for the transaction-producing
 /// commands (`http`, `tls`, `monitor`, `dns` via the DNS tracker).
-private func standardAnalyzers() -> SwiftFlow.AnalyzerRegistry {
-    var registry = SwiftFlow.AnalyzerRegistry()
-    registry.register(SwiftFlow.HTTPConnectionAnalyzer.self)
-    registry.register(SwiftFlow.TLSConnectionAnalyzer.self)
-    registry.register(SwiftFlow.SSHConnectionAnalyzer.self)
+func standardAnalyzers() -> SwiftFlowCore.AnalyzerRegistry {
+    var registry = SwiftFlowCore.AnalyzerRegistry()
+    registry.register(SwiftFlowCore.HTTPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.TLSConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.SSHConnectionAnalyzer.self)
     return registry
 }
 
@@ -72,7 +72,7 @@ public struct AnalysisCollector: Sendable {
         emit: @escaping @Sendable (TransactionEvent) -> Void
     ) async throws -> AnalysisSummary where Source.Element == CapturedPacket {
         let tally = TransactionTally()
-        var bus = SwiftFlow.FlowEventBus()
+        var bus = SwiftFlowCore.FlowEventBus()
         bus.subscribe { event in
             if case let .transaction(tx, _) = event {
                 let mapped = TransactionEvent(transaction: tx)
@@ -80,7 +80,7 @@ public struct AnalysisCollector: Sendable {
                 emit(mapped)
             }
         }
-        let engine = SwiftFlow.FlowEngine(
+        let engine = SwiftFlowCore.FlowEngine(
             analyzers: standardAnalyzers(),
             configuration: .init(reassembler: .init(idleTimeout: idleTimeout), packetEvents: false)
         )
@@ -140,7 +140,7 @@ public struct DNSTransactionCollector: Sendable {
         emit: @escaping @Sendable (TransactionEvent) -> Void
     ) async throws -> DNSSummary where Source.Element == CapturedPacket {
         let tally = DNSTally()
-        var bus = SwiftFlow.FlowEventBus()
+        var bus = SwiftFlowCore.FlowEventBus()
         bus.subscribe { event in
             if case let .transaction(tx, _) = event, tx.type == "dns" {
                 let mapped = TransactionEvent(transaction: tx)
@@ -148,8 +148,8 @@ public struct DNSTransactionCollector: Sendable {
                 emit(mapped)
             }
         }
-        let engine = SwiftFlow.FlowEngine(
-            analyzers: SwiftFlow.AnalyzerRegistry(),
+        let engine = SwiftFlowCore.FlowEngine(
+            analyzers: SwiftFlowCore.AnalyzerRegistry(),
             configuration: .init(dns: .init(timeout: timeout), packetEvents: false)
         )
         let flow = try await engine.run(source, bus: bus)
@@ -190,11 +190,11 @@ public struct ConnectionCollector: Sendable {
         _ source: Source,
         emit: @escaping @Sendable (ConnectionRecord) -> Void
     ) async throws -> ConnectionSummary where Source.Element == CapturedPacket {
-        var bus = SwiftFlow.FlowEventBus()
+        var bus = SwiftFlowCore.FlowEventBus()
         bus.subscribe { event in
             if case let .flow(flow) = event { emit(ConnectionRecord(flow: flow)) }
         }
-        let engine = SwiftFlow.FlowEngine(
+        let engine = SwiftFlowCore.FlowEngine(
             analyzers: standardAnalyzers(),
             configuration: .init(
                 flowTable: .init(inactivityTimeout: inactivityTimeout),
@@ -255,7 +255,7 @@ public struct FlowCollector: Sendable {
         emit: @escaping @Sendable (FlowRecord) -> Void
     ) async throws -> FlowSummary where Source.Element == CapturedPacket {
         let tally = FlowTally()
-        var bus = SwiftFlow.FlowEventBus()
+        var bus = SwiftFlowCore.FlowEventBus()
         bus.subscribe { event in
             switch event {
             case .packet(let summary):
@@ -274,8 +274,8 @@ public struct FlowCollector: Sendable {
                 break
             }
         }
-        let engine = SwiftFlow.FlowEngine(
-            analyzers: SwiftFlow.AnalyzerRegistry(),
+        let engine = SwiftFlowCore.FlowEngine(
+            analyzers: SwiftFlowCore.AnalyzerRegistry(),
             configuration: .init(
                 flowTable: .init(inactivityTimeout: timeout),
                 activeFlowInterval: reportInterval
@@ -295,7 +295,7 @@ private final class FlowTally: @unchecked Sendable {
     private(set) var trackedPackets = 0
     private(set) var origin: Date?
 
-    func notePacket(at time: SwiftFlow.CaptureTime) {
+    func notePacket(at time: SwiftFlowCore.CaptureTime) {
         trackedPackets += 1
         if origin == nil {
             origin = time.wallClock.addingTimeInterval(-time.offset.secondsDouble)
@@ -306,7 +306,7 @@ private final class FlowTally: @unchecked Sendable {
 extension FlowRecord {
     /// Renders a SwiftFlow flow as a `flows`-command record, with times
     /// as offsets from the capture origin.
-    init(flow: SwiftFlow.Flow, origin: Date?, status: Status) {
+    init(flow: SwiftFlowCore.Flow, origin: Date?, status: Status) {
         let firstSeen = origin.map { flow.start.timeIntervalSince($0) } ?? 0
         self.init(
             transport: flow.transport.name,
@@ -334,10 +334,10 @@ extension FlowRecord {
 /// The stream-event vocabulary is SwiftFlow's — same shape SwiftBeat's
 /// reassembler used (`opened`/`data`/`gap`/`closed`), re-exported under
 /// the names the `tcp` command and its tests already speak.
-public typealias TCPStreamEvent = SwiftFlow.TCPStreamEvent
-public typealias TCPConnectionID = SwiftFlow.TCPConnectionID
-public typealias TCPDirection = SwiftFlow.StreamDirection
-public typealias TCPCloseReason = SwiftFlow.StreamCloseReason
+public typealias TCPStreamEvent = SwiftFlowCore.TCPStreamEvent
+public typealias TCPConnectionID = SwiftFlowCore.TCPConnectionID
+public typealias TCPDirection = SwiftFlowCore.StreamDirection
+public typealias TCPCloseReason = SwiftFlowCore.StreamCloseReason
 
 /// End-of-capture totals for a reassembly session.
 public struct TCPSummary: Sendable {
@@ -397,7 +397,7 @@ public struct TCPReassemblyCollector: Sendable {
         emit: @escaping @Sendable (TCPStreamEvent) -> Void
     ) async throws -> TCPSummary where Source.Element == CapturedPacket {
         let tally = TCPTally()
-        var bus = SwiftFlow.FlowEventBus()
+        var bus = SwiftFlowCore.FlowEventBus()
         bus.subscribe { event in
             switch event {
             case .packet(let summary) where summary.transport == .tcp:
@@ -409,8 +409,8 @@ public struct TCPReassemblyCollector: Sendable {
                 break
             }
         }
-        let engine = SwiftFlow.FlowEngine(
-            analyzers: SwiftFlow.AnalyzerRegistry(),
+        let engine = SwiftFlowCore.FlowEngine(
+            analyzers: SwiftFlowCore.AnalyzerRegistry(),
             configuration: .init(
                 reassembler: .init(idleTimeout: idleTimeout),
                 streamEvents: true

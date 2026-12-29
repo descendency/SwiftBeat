@@ -7,8 +7,34 @@ public struct PolicyState: Sendable {
     public var values: [String: PolicyValue] = [:]
     public var tables: [String: [String: PolicyValue]] = [:]
 
+    /// Amortized O(1) FIFO queue of keys for bounded eviction.
+    private struct KeyQueue: Sendable {
+        private var elements: [String] = []
+        private var head = 0
+
+        var count: Int { elements.count - head }
+
+        mutating func append(_ key: String) {
+            elements.append(key)
+        }
+
+        mutating func popFirst() -> String? {
+            guard head < elements.count else { return nil }
+            let first = elements[head]
+            head += 1
+            if head == elements.count {
+                elements.removeAll(keepingCapacity: true)
+                head = 0
+            } else if head >= 64 && head * 2 >= elements.count {
+                elements.removeFirst(head)
+                head = 0
+            }
+            return first
+        }
+    }
+
     /// Per-table insertion order (oldest first), for bounded eviction.
-    private var order: [String: [String]] = [:]
+    private var order: [String: KeyQueue] = [:]
     /// Max entries per table before the oldest are evicted. Live captures
     /// key tables by address and would otherwise grow without bound; a
     /// finite pcap read leaves this 0 (unbounded). Set via the engine.
@@ -25,7 +51,7 @@ public struct PolicyState: Sendable {
     /// oldest entries once the table exceeds `maxTableEntries`.
     public mutating func setTable(_ name: String, key: String, value: PolicyValue) {
         if tables[name]?[key] == nil {
-            order[name, default: []].append(key)
+            order[name, default: KeyQueue()].append(key)
         }
         tables[name, default: [:]][key] = value
         evictIfNeeded(name)
@@ -39,8 +65,7 @@ public struct PolicyState: Sendable {
     private mutating func evictIfNeeded(_ name: String) {
         guard maxTableEntries > 0, var keys = order[name], keys.count > maxTableEntries
         else { return }
-        while keys.count > maxTableEntries {
-            let oldest = keys.removeFirst()
+        while keys.count > maxTableEntries, let oldest = keys.popFirst() {
             tables[name]?.removeValue(forKey: oldest)
         }
         order[name] = keys

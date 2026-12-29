@@ -15,11 +15,17 @@ import SwiftBeatCore
 /// linear scan.
 struct PrefilterIndex: Sendable {
     let rules: [Rule]
+    /// Compiled PCREs aligned 1-to-1 with `rules`, avoiding both SID
+    /// collisions and per-rule dictionary lookups during evaluation.
+    let compiledPCREs: [[CompiledPCRE]]
     private let unconditional: [Int]
     private let matchers: [BufferKind: MultiPatternMatcher]
 
-    init(rules: [Rule]) {
+    init(rules: [Rule], compiledPCREs: [[CompiledPCRE]] = []) {
         self.rules = rules
+        self.compiledPCREs = compiledPCREs.isEmpty
+            ? Array(repeating: [], count: rules.count)
+            : compiledPCREs
         var unconditional: [Int] = []
         var byBuffer: [BufferKind: [(bytes: [UInt8], id: Int)]] = [:]
 
@@ -38,13 +44,17 @@ struct PrefilterIndex: Sendable {
     /// Ascending indices of rules that could match, given a buffer
     /// provider. Always includes the unconditional rules.
     func candidateIndices(buffer provider: (BufferKind) -> [UInt8]?) -> [Int] {
-        var candidates = Set(unconditional)
+        var matched = Set<Int>()
         for (kind, matcher) in matchers {
             if let bytes = provider(kind) {
-                candidates.formUnion(matcher.matchedIDs(in: bytes))
+                matcher.matchIDs(in: bytes, into: &matched)
             }
         }
-        return candidates.sorted()
+        // Fast path: on benign traffic with no fast-pattern hits, return
+        // the pre-sorted unconditional array directly with zero allocations.
+        if matched.isEmpty { return unconditional }
+        matched.formUnion(unconditional)
+        return matched.sorted()
     }
 
     /// Rules in this bucket that carry a usable fast pattern.

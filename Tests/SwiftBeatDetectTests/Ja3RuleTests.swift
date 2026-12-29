@@ -61,6 +61,8 @@ struct Ja3RuleTests {
                 .tlsSni: Array("example.com".utf8),
                 .tlsJa3: Array("cafe0123".utf8),
                 .tlsJa3s: Array("beef4567".utf8),
+                .tlsJa4: Array("client4".utf8),
+                .tlsJa4s: Array("server4".utf8),
                 // Log-only fields must not leak into rule buffers.
                 .tlsVersion: Array("TLS 1.3".utf8),
             ]
@@ -69,6 +71,16 @@ struct Ja3RuleTests {
         #expect(tx.buffers[.ja3Hash] == Array("cafe0123".utf8))
         #expect(tx.buffers[.ja3sHash] == Array("beef4567".utf8))
         #expect(tx.buffers[.tlsSni] == Array("example.com".utf8))
-        #expect(tx.buffers.count == 3)
+        #expect(tx.buffers.count == 5)
+        let rule = try RuleParser.parse(
+            #"alert tls any any -> any any (ja4.hash; content:"client4"; ja4s.hash; content:"server4"; sid:44;)"#
+        )
+        let hits = DetectionEngine(rules: [rule]).inspect(tx, at: Date())
+        #expect(hits.map(\.sid) == [44])
+        let alert = try #require(hits.first)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(EveAlert(from: alert))) as? [String: Any]
+        #expect(json?["proto"] as? String == "TCP")
+        #expect(json?["app_proto"] as? String == "tls")
+        #expect(json?["community_id"] != nil)
     }
 }

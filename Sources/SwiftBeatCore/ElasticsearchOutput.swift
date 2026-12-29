@@ -8,6 +8,28 @@ import FoundationNetworking
 /// Builds Elasticsearch `_bulk` request bodies. Pure and injectable, so
 /// the exact NDJSON wire format is unit-testable without a server.
 public enum ElasticsearchBulk {
+    private struct ActionLine: Encodable {
+        struct IndexTarget: Encodable {
+            let _index: String
+        }
+        let index: IndexTarget
+    }
+
+    private struct SourceDocument: Encodable {
+        let event: TransactionEvent
+        let timestamp: String
+
+        private enum ExtraKeys: String, CodingKey {
+            case timestamp = "@timestamp"
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try event.encode(to: encoder)
+            var container = encoder.container(keyedBy: ExtraKeys.self)
+            try container.encode(timestamp, forKey: .timestamp)
+        }
+    }
+
     /// Builds the NDJSON body for a batch: an action line then a source
     /// line per event, each terminated by a newline. Each source doc
     /// gets an `@timestamp` (ingest time by default) so it lands in
@@ -21,19 +43,14 @@ public enum ElasticsearchBulk {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
 
-        let actionLine = try JSONSerialization.data(
-            withJSONObject: ["index": ["_index": index]]
-        )
+        let actionLine = try encoder.encode(ActionLine(index: .init(_index: index)))
         let timestamp = timestampFormatter.string(from: now)
 
         var body = Data()
         for event in events {
-            let eventData = try encoder.encode(event)
-            var object = (try JSONSerialization.jsonObject(with: eventData))
-                as? [String: Any] ?? [:]
-            object["@timestamp"] = timestamp
-            let sourceLine = try JSONSerialization.data(withJSONObject: object)
-
+            let sourceLine = try encoder.encode(
+                SourceDocument(event: event, timestamp: timestamp)
+            )
             body.append(actionLine)
             body.append(0x0A)
             body.append(sourceLine)
@@ -80,7 +97,7 @@ public actor ElasticsearchOutput: Output {
         let base = components?.url ?? endpoint
         self.bulkURL = base.appendingPathComponent("_bulk")
         self.index = index
-        self.batchSize = batchSize
+        self.batchSize = max(1, batchSize)
         self.authorization = authorization
         self.session = session
     }
@@ -90,6 +107,10 @@ public actor ElasticsearchOutput: Output {
         if buffer.count >= batchSize {
             await flush()
         }
+    }
+
+    private struct BulkResponseEnvelope: Decodable {
+        let errors: Bool?
     }
 
     public func flush() async {
@@ -107,12 +128,19 @@ public actor ElasticsearchOutput: Output {
             }
 
             let (data, response) = try await session.upload(for: request, from: body)
-            if let http = response as? HTTPURLResponse,
-               !(200..<300).contains(http.statusCode) {
-                let detail = String(data: data, encoding: .utf8)?.prefix(200) ?? ""
-                writeStandardError(
-                    "swiftbeat: Elasticsearch returned \(http.statusCode): \(detail)"
-                )
+            if let http = response as? HTTPURLResponse {
+                if !(200..<300).contains(http.statusCode) {
+                    let detail = String(data: data, encoding: .utf8)?.prefix(200) ?? ""
+                    writeStandardError(
+                        "swiftbeat: Elasticsearch returned \(http.statusCode): \(detail)"
+                    )
+                } else if let envelope = try? JSONDecoder().decode(BulkResponseEnvelope.self, from: data),
+                          envelope.errors == true {
+                    let detail = String(data: data, encoding: .utf8)?.prefix(200) ?? ""
+                    writeStandardError(
+                        "swiftbeat: Elasticsearch bulk reported item errors: \(detail)"
+                    )
+                }
             }
         } catch {
             writeStandardError(

@@ -5,6 +5,7 @@ import Foundation
 public actor FileOutput: Output {
     private let handle: FileHandle
     private let encoder: JSONEncoder
+    private var isClosed = false
 
     /// Opens (creating if needed) and appends to `path`.
     public init(path: String) throws {
@@ -17,7 +18,12 @@ public actor FileOutput: Output {
         guard let handle = FileHandle(forWritingAtPath: path) else {
             throw OutputError.cannotOpenFile(path)
         }
-        handle.seekToEndOfFile()
+        do {
+            try handle.seekToEnd()
+        } catch {
+            try? handle.close()
+            throw OutputError.cannotOpenFile(path)
+        }
         self.handle = handle
 
         let encoder = JSONEncoder()
@@ -26,7 +32,7 @@ public actor FileOutput: Output {
     }
 
     public func write(_ event: TransactionEvent) async {
-        guard var line = try? encoder.encode(event) else { return }
+        guard !isClosed, var line = try? encoder.encode(event) else { return }
         line.append(0x0A)  // newline
         do {
             try handle.write(contentsOf: line)
@@ -36,10 +42,13 @@ public actor FileOutput: Output {
     }
 
     public func flush() async {
+        guard !isClosed else { return }
         try? handle.synchronize()
     }
 
     public func close() async {
+        guard !isClosed else { return }
+        isClosed = true
         try? handle.synchronize()
         try? handle.close()
     }

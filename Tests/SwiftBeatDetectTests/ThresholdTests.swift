@@ -75,4 +75,18 @@ struct ThresholdTests {
         #expect(gate.permit(sid: 1, spec: spec, key: "10.0.0.2", at: 0) == true)  // different source
         #expect(gate.permit(sid: 1, spec: spec, key: "10.0.0.1", at: 0) == false) // same source, over limit
     }
+
+    @Test("pruneExpired drops elapsed windows while preserving active ones")
+    func pruneExpired() {
+        var gate = ThresholdGate()
+        let spec = ThresholdSpec(kind: .limit, count: 1, seconds: 60)
+        _ = gate.permit(sid: 1, spec: spec, key: "10.0.0.1", at: 0)
+        _ = gate.permit(sid: 1, spec: spec, key: "10.0.0.2", at: 50)
+        #expect(gate.activeWindowCount == 2)
+
+        gate.pruneExpired(at: 65)
+        #expect(gate.activeWindowCount == 1)
+        // 10.0.0.2 is still inside its 60s window [50, 110).
+        #expect(gate.permit(sid: 1, spec: spec, key: "10.0.0.2", at: 65) == false)
+    }
 }

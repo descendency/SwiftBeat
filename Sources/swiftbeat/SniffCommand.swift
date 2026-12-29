@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Dispatch
 import Foundation

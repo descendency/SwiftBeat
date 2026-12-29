@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
@@ -120,8 +121,9 @@ struct Ids: AsyncParsableCommand {
             defer { connWriter?.close() }
 
             // Cross-rule `flowbits` state, shared across both detection
-            // paths for the life of the run and keyed by flow.
-            let flowbits = FlowbitStore()
+            // paths for the life of the run and keyed by flow. Bounded on
+            // live captures and evicted as each connection closes.
+            let flowbits = FlowbitStore(maxFlows: readPath == nil ? 100_000 : 0)
 
             // The detection engine subscribes to the bus like any sink;
             // it sees a connection-correlated stream, unchanged itself.
@@ -134,6 +136,7 @@ struct Ids: AsyncParsableCommand {
                     guard let tx = InspectableTransaction(event: txEvent) else { return }
                     for alert in engine.inspect(tx, at: date, flowbits: flowbits) { collector.emit(alert) }
                 case .connection(let record):
+                    flowbits.remove(FlowKey(connection: record))
                     connWriter?.write(record)
                 case .weird:
                     break  // weird.log is written by `swiftbeat logs`
@@ -270,7 +273,7 @@ private final class AlertCollector: @unchecked Sendable {
             manager.createFile(atPath: path, contents: nil)
         }
         let handle = FileHandle(forWritingAtPath: path)
-        handle?.seekToEndOfFile()
+        _ = try? handle?.seekToEnd()
         return handle
     }
 
@@ -302,10 +305,10 @@ private final class AlertCollector: @unchecked Sendable {
         }
         if let noticeHandle {
             if !wroteNoticeHeader {
-                noticeHandle.write(Data((Notice.logHeader + "\n").utf8))
+                try? noticeHandle.write(contentsOf: Data((Notice.logHeader + "\n").utf8))
                 wroteNoticeHeader = true
             }
-            noticeHandle.write(Data((alert.asNotice().logLine + "\n").utf8))
+            try? noticeHandle.write(contentsOf: Data((alert.asNotice().logLine + "\n").utf8))
         }
     }
 
@@ -342,17 +345,17 @@ private final class ConnLogWriter: @unchecked Sendable {
             manager.createFile(atPath: path, contents: nil)
         }
         let handle = FileHandle(forWritingAtPath: path)
-        handle?.seekToEndOfFile()
+        _ = try? handle?.seekToEnd()
         self.fileHandle = handle
     }
 
     func write(_ record: ConnectionRecord) {
         guard let fileHandle else { return }
         if !wroteHeader {
-            fileHandle.write(Data((ConnectionRecord.logHeader + "\n").utf8))
+            try? fileHandle.write(contentsOf: Data((ConnectionRecord.logHeader + "\n").utf8))
             wroteHeader = true
         }
-        fileHandle.write(Data((record.logLine + "\n").utf8))
+        try? fileHandle.write(contentsOf: Data((record.logLine + "\n").utf8))
     }
 
     func close() { try? fileHandle?.close() }

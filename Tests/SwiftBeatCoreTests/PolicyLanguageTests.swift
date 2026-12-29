@@ -174,4 +174,49 @@ struct PolicyLanguageTests {
         #expect(notices[0].note == "T::HasUA")
         #expect(notices[1].note == "T::NoUA")
     }
+
+    @Test("Boolean fields evaluate by truthiness, not merely presence")
+    func booleanFieldTruthiness() throws {
+        let source = """
+            event ssl_established {
+                if self_signed { notice "SSL::Self_Signed_Cert" "self signed"; }
+                if cert_expired { notice "SSL::Expired_Cert" "expired"; }
+            }
+            """
+        let validCert = PolicyEvent(name: "ssl_established", ts: 1, fields: [
+            "self_signed": .bool(false),
+            "cert_expired": .bool(false),
+        ])
+        let badCert = PolicyEvent(name: "ssl_established", ts: 2, fields: [
+            "self_signed": .bool(true),
+            "cert_expired": .bool(false),
+        ])
+        let notices = try run(source, on: [validCert, badCert])
+        #expect(notices.count == 1)
+        #expect(notices[0].note == "SSL::Self_Signed_Cert")
+    }
+
+    @Test("Interval/double comparisons compare numerically and unset never satisfies ordering")
+    func doubleAndUnsetComparisons() throws {
+        let source = """
+            event connection_state_remove {
+                if duration > 5 { notice "Conn::Long" "long conn"; }
+            }
+            event http_request {
+                if status_code < 400 { notice "HTTP::OK" "ok"; }
+            }
+            """
+        let longConn = PolicyEvent(name: "connection_state_remove", ts: 1, fields: [
+            "duration": .interval(12.5),
+        ])
+        let shortConn = PolicyEvent(name: "connection_state_remove", ts: 2, fields: [
+            "duration": .interval(2.0),
+        ])
+        let unansweredHTTP = PolicyEvent(name: "http_request", ts: 3, fields: [
+            "status_code": .unset,
+        ])
+        let notices = try run(source, on: [longConn, shortConn, unansweredHTTP])
+        #expect(notices.count == 1)
+        #expect(notices[0].note == "Conn::Long")
+    }
 }

@@ -93,15 +93,15 @@ extension InspectableTransaction {
         case .httpCookie: .httpCookie
         case .dnsQuery: .dnsQuery
         case .tlsSni: .tlsSni
+        case .tlsJa4: .ja4Hash
+        case .tlsJa4s: .ja4sHash
         case .tlsJa3: .ja3Hash
         case .tlsJa3s: .ja3sHash
         case .tlsCertSubject: .certSubject
         case .tlsCertIssuer: .certIssuer
         case .tlsCertSerial: .certSerial
         case .tlsCertFingerprint: .certFingerprint
-        case .tlsVersion, .tlsCipher, .tlsAlpn: nil
-        // SSH fields are log/policy-only for now.
-        case .sshClientVersion, .sshServerVersion, .sshHassh, .sshHasshServer: nil
+        default: nil
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "originHash" : "6819de3f22091f5ed6fa6baf16966d7ca29f1375e46daf71493713f4a20676cf",
+  "originHash" : "825f336b308f1c076ab47610a709f100e091fc864f1e8145d0158e9d3882b58d",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "a9a5efd40eaf558a2bcd48d64b1d1646be686008",
-        "version" : "1.7.1"
+        "revision" : "97fd57437fc94cfa6b62f2b8f84c50f433534e17",
+        "version" : "1.7.5"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/descendency/SwiftFlow.git",
       "state" : {
-        "revision" : "a44409efdd316d8056e4f8bfcf414c8c6ae19487",
-        "version" : "0.1.0"
+        "revision" : "0f9b203450ed8de18b6d8944d1c804eeb970f6c3",
+        "version" : "0.10.0"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/descendency/SwiftPacket.git",
       "state" : {
-        "revision" : "53db5095814c76eeef8cd6ff706cc4ea99af09a8",
-        "version" : "0.2.0"
+        "revision" : "f27f3670cb0b34c346f1168818c960555045737d",
+        "version" : "0.6.0"
       }
     }
   ],

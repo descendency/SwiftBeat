@@ -152,7 +152,7 @@ public enum BufferKind: Hashable, Sendable {
     case dnsQuery
     case tlsSni
     /// `ja3.hash` / `ja3s.hash` — TLS fingerprints as hex text.
-    case ja3Hash, ja3sHash
+    case ja3Hash, ja3sHash, ja4Hash, ja4sHash
     /// `tls.cert_subject` / `tls.cert_issuer` / `tls.cert_serial` /
     /// `tls.cert_fingerprint` — leaf-certificate facts (TLS ≤ 1.2).
     case certSubject, certIssuer, certSerial, certFingerprint
@@ -251,8 +251,11 @@ public struct ThresholdSpec: Equatable, Sendable {
 public struct NumericTest: Equatable, Sendable {
     public enum Comparison: Equatable, Sendable {
         case equal(Int)
+        case notEqual(Int)
         case lessThan(Int)
+        case lessThanOrEqual(Int)
         case greaterThan(Int)
+        case greaterThanOrEqual(Int)
         /// Exclusive on both ends, matching Suricata: `min < x < max`.
         case between(Int, Int)
     }
@@ -272,6 +275,18 @@ public struct NumericTest: Equatable, Sendable {
                   let hi = Int(t[range.upperBound...].trimmingCharacters(in: .whitespaces))
             else { return nil }
             comparison = .between(lo, hi)
+        } else if t.hasPrefix("<=") {
+            guard let n = Int(t.dropFirst(2).trimmingCharacters(in: .whitespaces)) else { return nil }
+            comparison = .lessThanOrEqual(n)
+        } else if t.hasPrefix(">=") {
+            guard let n = Int(t.dropFirst(2).trimmingCharacters(in: .whitespaces)) else { return nil }
+            comparison = .greaterThanOrEqual(n)
+        } else if t.hasPrefix("!=") {
+            guard let n = Int(t.dropFirst(2).trimmingCharacters(in: .whitespaces)) else { return nil }
+            comparison = .notEqual(n)
+        } else if t.hasPrefix("!") {
+            guard let n = Int(t.dropFirst().trimmingCharacters(in: .whitespaces)) else { return nil }
+            comparison = .notEqual(n)
         } else if t.hasPrefix("<") {
             guard let n = Int(t.dropFirst().trimmingCharacters(in: .whitespaces)) else { return nil }
             comparison = .lessThan(n)
@@ -287,8 +302,11 @@ public struct NumericTest: Equatable, Sendable {
     public func matches(_ value: Int) -> Bool {
         switch comparison {
         case .equal(let n): value == n
+        case .notEqual(let n): value != n
         case .lessThan(let n): value < n
+        case .lessThanOrEqual(let n): value <= n
         case .greaterThan(let n): value > n
+        case .greaterThanOrEqual(let n): value >= n
         case .between(let lo, let hi): value > lo && value < hi
         }
     }
@@ -682,12 +700,34 @@ public struct Rule: Equatable, Sendable {
     }
 
     /// True when the rule carries a matcher that can only be evaluated
-    /// on a raw packet (`dsize`, `ttl`, `flags`) — used to keep such
-    /// rules off the transaction path, where there is no packet to test.
+    /// on a raw packet (`dsize`, `ttl`, `flags`, `itype`, `icode`) —
+    /// used to keep such rules off the transaction path, where there is
+    /// no packet to test.
     public var hasPacketOnlyMatchers: Bool {
         matchers.contains { matcher in
             switch matcher {
-            case .dsize, .ipTTL, .tcpFlags: true
+            case .dsize, .ipTTL, .tcpFlags, .icmpType, .icmpCode: true
+            default: false
+            }
+        }
+    }
+
+    /// True when any matcher targets an unrecognized sticky buffer (such
+    /// as `file_data` or an unsupported dotted buffer), so the engine
+    /// defers the rule rather than silently failing or false-positiving
+    /// on negated content.
+    public var hasUnknownBuffer: Bool {
+        func isUnknown(_ kind: BufferKind) -> Bool {
+            if case .unknown = kind { return true }
+            return false
+        }
+        return matchers.contains { matcher in
+            switch matcher {
+            case .content(let c): isUnknown(c.buffer)
+            case .pcre(let p): isUnknown(p.buffer)
+            case .bufferLength(let b, _): isUnknown(b)
+            case .dataset(let c): isUnknown(c.buffer)
+            case .datarep(let c): isUnknown(c.buffer)
             default: false
             }
         }

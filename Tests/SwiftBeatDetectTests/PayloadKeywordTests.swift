@@ -54,6 +54,21 @@ struct PayloadKeywordTests {
         #expect(e.inspect(packet(payload: "12345678")).isEmpty)   // 8, exclusive
     }
 
+    @Test("Numeric tests support <=, >=, and ! negation")
+    func numericExtraOperators() {
+        let le = engine(#"alert tcp any any -> any any (msg:"le"; dsize:<=5; sid:1;)"#)
+        #expect(le.inspect(packet(payload: "12345")).count == 1)
+        #expect(le.inspect(packet(payload: "123456")).isEmpty)
+
+        let ge = engine(#"alert ip any any -> any any (msg:"ge"; ttl:>=64; sid:2;)"#)
+        #expect(ge.inspect(packet(ttl: 64)).count == 1)
+        #expect(ge.inspect(packet(ttl: 63)).isEmpty)
+
+        let ne = engine(#"alert tcp any any -> any any (msg:"nonempty"; dsize:!0; sid:3;)"#)
+        #expect(ne.inspect(packet(payload: "x")).count == 1)
+        #expect(ne.inspect(packet(payload: "")).isEmpty)
+    }
+
     // MARK: ttl
 
     @Test("ttl matches the IP time-to-live")

@@ -66,4 +66,56 @@ struct IntelTests {
         let notices = store.notices(for: .transaction(event, Date()))
         #expect(notices.contains { $0.message.contains("deadbeefcafe") })
     }
+
+    @Test("HTTP host/URL, TLS JA3S, SSH HASSH, and trailing-dot domains match intel")
+    func extendedIntelTypes() {
+        let store = IntelStore.parse(text: """
+            evil.example\tIntel::DOMAIN\tDomains
+            evil.example/dropper.bin\tIntel::URL\tURLs
+            99887766554433221100aabbccddeeff\tIntel::JA3\tJA3SFeed
+            ec7378c1a92f5a8dde428b7ddf084b7b\tIntel::SOFTWARE\tHASSHFeed
+            """)
+
+        // Trailing dot in DNS query still matches normalized domain.
+        let dnsNotices = store.notices(for: .transaction(txDNS(query: "evil.example."), Date()))
+        #expect(dnsNotices.count == 1)
+
+        // HTTP Host matches Intel::DOMAIN and Host+URI matches Intel::URL.
+        let http = TransactionEvent(
+            type: "http", transport: "tcp",
+            client: Endpoint(address: "10.0.0.2", port: 50000),
+            server: Endpoint(address: "1.2.3.4", port: 80),
+            startSeconds: 0, durationMilliseconds: 5, status: .ok,
+            query: "GET /dropper.bin", response: "200 OK", bytesOut: 0, bytesIn: 0,
+            uid: "Chttp",
+            inspectionFields: [
+                .httpHost: Array("evil.example".utf8),
+                .httpUri: Array("/dropper.bin".utf8),
+            ]
+        )
+        let httpNotices = store.notices(for: .transaction(http, Date()))
+        #expect(httpNotices.count == 2)
+
+        // TLS JA3S matches fingerprint intel.
+        let tls = TransactionEvent(
+            type: "tls", transport: "tcp",
+            client: Endpoint(address: "10.0.0.2", port: 50001),
+            server: Endpoint(address: "1.2.3.4", port: 443),
+            startSeconds: 0, durationMilliseconds: 5, status: .ok,
+            query: nil, response: nil, bytesOut: 0, bytesIn: 0, uid: "Ctls",
+            inspectionFields: [.tlsJa3s: Array("99887766554433221100aabbccddeeff".utf8)]
+        )
+        #expect(store.notices(for: .transaction(tls, Date())).count == 1)
+
+        // SSH HASSH matches Intel::SOFTWARE fingerprint intel.
+        let ssh = TransactionEvent(
+            type: "ssh", transport: "tcp",
+            client: Endpoint(address: "10.0.0.2", port: 50002),
+            server: Endpoint(address: "1.2.3.4", port: 22),
+            startSeconds: 0, durationMilliseconds: 5, status: .ok,
+            query: nil, response: nil, bytesOut: 0, bytesIn: 0, uid: "Cssh",
+            inspectionFields: [.sshHassh: Array("ec7378c1a92f5a8dde428b7ddf084b7b".utf8)]
+        )
+        #expect(store.notices(for: .transaction(ssh, Date())).count == 1)
+    }
 }

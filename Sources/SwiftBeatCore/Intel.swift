@@ -36,8 +36,13 @@ public struct IntelStore: Sendable {
 
     private func normalized(_ value: String, kind: Kind) -> String {
         switch kind {
-        case .url, .address: value
-        case .domain, .fingerprint, .fileHash: value.lowercased()
+        case .url, .address:
+            return value
+        case .domain:
+            let lower = value.lowercased()
+            return lower.hasSuffix(".") ? String(lower.dropLast()) : lower
+        case .fingerprint, .fileHash:
+            return value.lowercased()
         }
     }
 
@@ -63,7 +68,7 @@ public struct IntelStore: Sendable {
         case "Intel::DOMAIN": .domain
         case "Intel::ADDR": .address
         case "Intel::URL": .url
-        case "Intel::SOFTWARE", "Intel::JA3", "Intel::FINGERPRINT": .fingerprint
+        case "Intel::SOFTWARE", "Intel::JA3", "Intel::JA4", "Intel::JA4S", "Intel::FINGERPRINT": .fingerprint
         case "Intel::FILE_HASH", "Intel::FILE_SHA256", "Intel::FILE_MD5": .fileHash
         default: nil
         }
@@ -98,13 +103,42 @@ extension IntelStore {
             if tx.type == "dns", let query = tx.inspectionText(.dnsQuery) ?? tx.query {
                 add(match(query, kind: .domain))
             }
-            if tx.type == "tls", let host = tx.inspectionText(.tlsSni) {
-                add(match(host, kind: .domain))
+            if tx.type == "http" {
+                let host = tx.inspectionText(.httpHost)
+                if let host {
+                    add(match(host, kind: .domain))
+                }
+                if let uri = tx.inspectionText(.httpUri) {
+                    if let hit = match(uri, kind: .url) {
+                        add(hit)
+                    } else if let host, !uri.hasPrefix("http://"), !uri.hasPrefix("https://") {
+                        add(match("\(host)\(uri)", kind: .url))
+                    }
+                }
             }
-            if tx.type == "tls", let ja3 = tx.inspectionText(.tlsJa3) {
-                add(match(ja3, kind: .fingerprint))
+            if ["tls", "quic", "dtls"].contains(tx.type) {
+                for field in [TransactionField.tlsJa4, .tlsJa4s] {
+                    if let hash = tx.inspectionText(field) { add(match(hash, kind: .fingerprint)) }
+                }
+                if let host = tx.inspectionText(.tlsSni) {
+                    add(match(host, kind: .domain))
+                }
+                if let ja3 = tx.inspectionText(.tlsJa3) {
+                    add(match(ja3, kind: .fingerprint))
+                }
+                if let ja3s = tx.inspectionText(.tlsJa3s) {
+                    add(match(ja3s, kind: .fingerprint))
+                }
             }
-            if let file = tx.file {
+            if tx.type == "ssh" {
+                if let hassh = tx.inspectionText(.sshHassh) {
+                    add(match(hassh, kind: .fingerprint))
+                }
+                if let hasshServer = tx.inspectionText(.sshHasshServer) {
+                    add(match(hasshServer, kind: .fingerprint))
+                }
+            }
+            for file in tx.files {
                 add(match(file.sha256, kind: .fileHash))
                 add(match(file.md5, kind: .fileHash))
             }
