@@ -1,4 +1,7 @@
 import Foundation
+import SwiftFlowCore
+import SwiftBeatEVE
+import SwiftBeatZeek
 
 /// Output shape for the logging framework.
 public enum LogFormat: String, Sendable, CaseIterable {
@@ -24,19 +27,13 @@ public final class LogSet: @unchecked Sendable {
         public var ssh = 0
         public var weird = 0
         public var files = 0
+        public var quic = 0
         public var eve = 0
         public init() {}
     }
 
     private let format: LogFormat
-    private let connWriter: LogFileWriter
-    private let httpWriter: LogFileWriter
-    private let dnsWriter: LogFileWriter
-    private let sslWriter: LogFileWriter
-    private let x509Writer: LogFileWriter
-    private let sshWriter: LogFileWriter
-    private let weirdWriter: LogFileWriter
-    private let filesWriter: LogFileWriter
+    private let writers: [String: LogFileWriter]
     /// Suricata-style EVE JSON — all event types interleaved into one
     /// NDJSON file. Nil unless an EVE path was requested.
     private let eveWriter: LogFileWriter?
@@ -54,69 +51,42 @@ public final class LogSet: @unchecked Sendable {
             directory.isEmpty ? "\(name).log" : "\(directory)/\(name).log"
         }
         let wantsHeader = format == .tsv
-        connWriter = LogFileWriter(path: path("conn"), header: wantsHeader ? ConnectionRecord.logHeader : nil)
-        httpWriter = LogFileWriter(path: path("http"), header: wantsHeader ? HTTPLogRecord.logHeader : nil)
-        dnsWriter = LogFileWriter(path: path("dns"), header: wantsHeader ? DNSLogRecord.logHeader : nil)
-        sslWriter = LogFileWriter(path: path("ssl"), header: wantsHeader ? SSLLogRecord.logHeader : nil)
-        x509Writer = LogFileWriter(path: path("x509"), header: wantsHeader ? X509LogRecord.logHeader : nil)
-        sshWriter = LogFileWriter(path: path("ssh"), header: wantsHeader ? SSHLogRecord.logHeader : nil)
-        weirdWriter = LogFileWriter(path: path("weird"), header: wantsHeader ? WeirdRecord.logHeader : nil)
-        filesWriter = LogFileWriter(path: path("files"), header: wantsHeader ? FilesLogRecord.logHeader : nil)
+        let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files"]
+        writers = Dictionary(uniqueKeysWithValues: names.map { name in
+            let header = wantsHeader ? ZeekEventRenderer.header(for: name) : nil
+            return (name, LogFileWriter(path: path(name), header: header))
+        })
         eveWriter = evePath.map { LogFileWriter(path: $0, header: nil) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         self.encoder = encoder
     }
 
-    public func handle(_ event: NetworkEvent) {
-        switch event {
-        case .packet:
-            break
-        case .weird(let record):
-            emit(record, logLine: record.logLine, to: weirdWriter)
-            counts.weird += 1
-        case .connection(let record):
-            emit(record, logLine: record.logLine, to: connWriter)
-            counts.conn += 1
-            emitEve(EveEventRecord(connection: record))
-        case .transaction(let event, let date):
-            switch event.type {
-            case "http":
-                if let record = HTTPLogRecord(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: httpWriter)
-                    counts.http += 1
-                }
-                if let record = FilesLogRecord(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: filesWriter)
-                    counts.files += 1
-                }
-            case "dns":
-                if let record = DNSLogRecord(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: dnsWriter)
-                    counts.dns += 1
-                }
-            case "tls":
-                if let record = SSLLogRecord(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: sslWriter)
-                    counts.ssl += 1
-                }
-                for record in X509LogRecord.records(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: x509Writer)
-                    counts.x509 += 1
-                }
-            case "ssh":
-                if let record = SSHLogRecord(event: event, date: date) {
-                    emit(record, logLine: record.logLine, to: sshWriter)
-                    counts.ssh += 1
-                }
-            default:
-                break
+    private let zeek = ZeekEventRenderer()
+    private let eve = EveEventRenderer()
+
+    public func handle(_ event: FlowEvent) {
+        let lines = format == .tsv ? zeek.lines(for: event)
+            : (try? zeek.jsonLines(for: event, encoder: encoder)) ?? []
+        for line in lines {
+            writers[line.log]?.writeLine(line.line)
+            switch line.log {
+            case "conn": counts.conn += 1
+            case "http": counts.http += 1
+            case "dns": counts.dns += 1
+            case "ssl": counts.ssl += 1
+            case "x509": counts.x509 += 1
+            case "ssh": counts.ssh += 1
+            case "quic": counts.quic += 1
+            case "weird": counts.weird += 1
+            case "files": counts.files += 1
+            default: break
             }
-            if let eve = EveEventRecord(event: event, date: date) {
-                emitEve(eve)
-            }
-            if let fileEve = EveEventRecord.fileinfo(event: event, date: date) {
-                emitEve(fileEve)
+        }
+        if let eveWriter, let lines = try? eve.jsonLines(for: event) {
+            for line in lines {
+                eveWriter.writeLine(line)
+                counts.eve += 1
             }
         }
     }
@@ -124,38 +94,10 @@ public final class LogSet: @unchecked Sendable {
     public var totals: Counts { counts }
 
     public func close() {
-        connWriter.close()
-        httpWriter.close()
-        dnsWriter.close()
-        sslWriter.close()
-        x509Writer.close()
-        sshWriter.close()
-        weirdWriter.close()
-        filesWriter.close()
+        for writer in writers.values { writer.close() }
         eveWriter?.close()
     }
 
-    /// Writes one EVE JSON line, if an EVE path was requested.
-    private func emitEve(_ record: EveEventRecord) {
-        guard let eveWriter,
-              let data = try? encoder.encode(record),
-              let line = String(data: data, encoding: .utf8)
-        else { return }
-        eveWriter.writeLine(line)
-        counts.eve += 1
-    }
-
-    private func emit<R: Encodable>(_ record: R, logLine: String, to writer: LogFileWriter) {
-        switch format {
-        case .tsv:
-            writer.writeLine(logLine)
-        case .json:
-            if let data = try? encoder.encode(record),
-               let line = String(data: data, encoding: .utf8) {
-                writer.writeLine(line)
-            }
-        }
-    }
 }
 
 /// A lazily-opened line writer: the file (and its TSV header) is created
@@ -175,17 +117,28 @@ final class LogFileWriter: @unchecked Sendable {
     func writeLine(_ line: String) {
         if !opened { open() }
         guard let handle else { return }
-        handle.write(Data((line + "\n").utf8))
+        do {
+            try handle.write(contentsOf: Data((line + "\n").utf8))
+        } catch {
+            writeStandardError("swiftbeat: log write failed for \(path): \(error)")
+        }
     }
 
     private func open() {
         opened = true
         FileManager.default.createFile(atPath: path, contents: nil)
         handle = FileHandle(forWritingAtPath: path)
-        if let header, let handle {
-            handle.write(Data((header + "\n").utf8))
+        guard let handle else {
+            writeStandardError("swiftbeat: cannot open log file for writing: \(path)")
+            return
+        }
+        if let header {
+            try? handle.write(contentsOf: Data((header + "\n").utf8))
         }
     }
 
-    func close() { try? handle?.close() }
+    func close() {
+        try? handle?.close()
+        handle = nil
+    }
 }

@@ -36,32 +36,71 @@ enum ContentEvaluator {
     }
 
     /// Evaluates one buffer's contents in order, threading the end of
-    /// each match to the next content's relative window.
+    /// each match to the next content's relative window and backtracking
+    /// when an earlier match prevents a subsequent relative content from
+    /// succeeding.
     static func matchesBuffer(_ contents: [ContentMatch], _ buffer: [UInt8]) -> Bool {
-        var previousEnd = 0
-        for content in contents {
-            let lower: Int
-            let upper: Int
-            if content.distance != nil || content.within != nil {
-                lower = previousEnd + (content.distance ?? 0)
-                upper = content.within.map { previousEnd + $0 } ?? buffer.count
-            } else {
-                lower = content.offset ?? 0
-                upper = content.depth ?? buffer.count
-            }
+        var budget = 1024
+        return matchFrom(contents, index: 0, previousEnd: 0, in: buffer, budget: &budget)
+    }
 
+    private static func matchFrom(
+        _ contents: [ContentMatch],
+        index: Int,
+        previousEnd: Int,
+        in buffer: [UInt8],
+        budget: inout Int
+    ) -> Bool {
+        guard index < contents.count else { return true }
+        let content = contents[index]
+        let lower: Int
+        let upper: Int
+        if content.distance != nil || content.within != nil {
+            lower = previousEnd + (content.distance ?? 0)
+            upper = content.within.map { lower + $0 } ?? buffer.count
+        } else {
+            lower = content.offset ?? 0
+            upper = content.depth.map { lower + $0 } ?? buffer.count
+        }
+
+        if content.negated {
             let found = firstIndex(
                 of: content.pattern, in: buffer,
                 from: lower, upTo: upper, nocase: content.nocase
             )
-            if content.negated {
-                if found != nil { return false }  // must NOT be present
-            } else {
-                guard let index = found else { return false }
-                previousEnd = index + content.pattern.count
-            }
+            guard found == nil else { return false }
+            return matchFrom(
+                contents, index: index + 1, previousEnd: previousEnd,
+                in: buffer, budget: &budget
+            )
         }
-        return true
+
+        let hasLaterRelative = contents[(index + 1)...].contains {
+            $0.distance != nil || $0.within != nil
+        }
+
+        var searchStart = lower
+        while true {
+            guard let found = firstIndex(
+                of: content.pattern, in: buffer,
+                from: searchStart, upTo: upper, nocase: content.nocase
+            ) else {
+                return false
+            }
+            let nextEnd = found + content.pattern.count
+            if matchFrom(
+                contents, index: index + 1, previousEnd: nextEnd,
+                in: buffer, budget: &budget
+            ) {
+                return true
+            }
+            // Only retry later occurrences if a downstream content is
+            // anchored relative to this match.
+            guard hasLaterRelative, budget > 0 else { return false }
+            budget -= 1
+            searchStart = found + 1
+            if searchStart > upper { return false }
+        }
     }
 
     /// Naive substring search within `bytes[from..<upTo]`, optionally

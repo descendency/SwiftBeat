@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import Foundation
 import Testing
 

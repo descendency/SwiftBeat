@@ -1,0 +1,72 @@
+# Reporting ownership and migration
+
+SwiftPacket supplies wire data. SwiftFlow turns that data into conversations,
+transactions, file transfers and anomalies. SwiftBeat maps those observations
+and its own decisions to Zeek and Suricata records.
+
+## Library consumers
+
+Add the SwiftBeat package and select only the products you need. Both
+renderers depend directly on SwiftFlowCore 0.10.x. They work without
+SwiftBeatDetect, the CLI, or libpcap. Use the same SwiftFlow version for
+your event producer and your renderer.
+
+| Previous import | Replacement | Entry point |
+| --- | --- | --- |
+| SwiftFlowZeek | SwiftBeatZeek | ZeekEventRenderer.lines(for:) |
+| SwiftFlowEVE | SwiftBeatEVE | EveEventRenderer.jsonLines(for:) |
+| SwiftBeatCore capture helpers | SwiftBeatCapture | openFileSource, openLiveSource, defragmented, availableInterfaces |
+| SwiftBeatCore protocol records | SwiftBeatZeek | Initialize with a Transaction and CaptureTime |
+| SwiftBeatCore.EveEventRecord | SwiftBeatEVE.EveRecord | Use a native transaction, flow or file event |
+
+Use one renderer per format. Passing the original file event to both
+renderers emits one record per transfer. The transaction also carries
+those files for inspection. Rendering them a second time duplicates output.
+
+```swift
+import Foundation
+import SwiftFlowCore
+import SwiftBeatZeek
+import SwiftBeatEVE
+
+func report(_ event: FlowEvent) throws {
+    for row in ZeekEventRenderer().lines(for: event) {
+        print(row.log, row.line)
+    }
+    for line in try EveEventRenderer().jsonLines(for: event) {
+        print(line)
+    }
+}
+```
+
+For Zeek JSON lines, use `try ZeekEventRenderer().jsonLines(for: event, encoder: JSONEncoder())`.
+The CLI uses these same record builders. Applications that used
+`bus.subscribe { logs.handle($0) }` should pass `logs: logs` directly to
+`AnalysisEngine.run`. An optional `bus:` still delivers policy and detection
+events alongside the logs.
+
+## Output changes
+
+- Zeek transactions use their start time. DNS TTLs have six decimal places.
+  TSV distinguishes unset, empty, and literal marker values. Control characters,
+  backslashes and vector separators are escaped.
+- files.log adds is_orig after source. Uploads and downloads have separate
+  rows. HTTP transactions can generate two file_hash policy events.
+- QUIC has its own log. DTLS uses the SSL and X.509 logs.
+- EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
+  include app_proto when available. Detection alerts include gid and separate
+  transport from application protocol for transaction matches.
+- TransactionEvent remains the existing NDJSON and Elasticsearch document.
+  Its inspection fields and files are available in memory. Use files for
+  complete coverage. The legacy file property prefers the response.
+
+## Maintaining coverage
+
+When adding a SwiftFlow analyzer, test the neutral event first. In SwiftBeat,
+record the intended Zeek and EVE mappings or document why the event is
+inspection-only. Test the typed record, column count, JSON keys and CLI
+delivery against a capture. A new analyzer does not automatically get a log.
+
+SwiftFlow 0.10.x remains usable during migration. Release the SwiftBeat
+products before removing the old imports in a later breaking SwiftFlow
+release. Keep new schema work in SwiftBeat.

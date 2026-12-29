@@ -1,43 +1,13 @@
-/// Named app-layer buffers an analyzer can expose for detection. A
-/// neutral core type (no dependency on the detection engine's rule
-/// model); the engine maps these to its own buffer identities.
-public enum TransactionField: String, Sendable, Hashable {
-    case httpUri, httpMethod, httpHost, httpUserAgent, httpHeader
-    case httpRequestBody, httpResponseBody, httpStatus, httpCookie
-    case dnsQuery
-    case tlsSni
-    /// JA3 (client) / JA3S (server) fingerprints, as lowercase hex text.
-    case tlsJa3, tlsJa3s
-    /// Handshake facts carried for logging and policy (not rule buffers):
-    /// negotiated version and cipher names, and the ALPN protocol the
-    /// server selected.
-    case tlsVersion, tlsCipher, tlsAlpn
-    /// Leaf-certificate facts (TLS ≤ 1.2), matched by the
-    /// `tls.cert_*` sticky buffers. The fingerprint is the SHA-1,
-    /// colon-separated as Suricata renders it.
-    case tlsCertSubject, tlsCertIssuer, tlsCertSerial, tlsCertFingerprint
-    /// SSH banner versions and HASSH fingerprints, for `ssh.log` and
-    /// policy (log-only, not detection buffers).
-    case sshClientVersion, sshServerVersion, sshHassh, sshHasshServer
-}
+import SwiftFlowCore
+
+public typealias TransactionField = SwiftFlowCore.TransactionField
 
 /// One request/response transaction observed on the wire — the core
 /// output type of SwiftBeat. Phase 3 emits these for DNS; later
 /// analyzers (HTTP, …) reuse the same schema with their own `type`,
 /// `query`, and `response` conventions.
 public struct TransactionEvent: Codable, Sendable {
-    public enum Status: String, Codable, Sendable {
-        /// Request and response were matched; the response was healthy.
-        case ok
-        /// Request and response were matched; the response indicates a
-        /// protocol-level error (e.g. DNS NXDOMAIN).
-        case error
-        /// A request that never received a response within the timeout.
-        case unanswered
-        /// A response with no matching request (missed the start of the
-        /// conversation, or spoofed traffic).
-        case unmatched
-    }
+    public typealias Status = Transaction.Status
 
     /// Protocol analyzer that produced the event ("dns", later "http").
     public let type: String
@@ -85,10 +55,12 @@ public struct TransactionEvent: Codable, Sendable {
     /// policy consume it.
     public var dnsAnswers: [DNSAnswerInfo] = []
 
-    /// A file carried by this transaction (an HTTP response body),
-    /// hashed and type-sniffed. Excluded from Codable; `files.log`,
-    /// `fileinfo` EVE, and policy consume it.
-    public var file: FileInfo?
+    /// Preserve both transfer directions for policy and intel. Excluded from NDJSON.
+    public var files: [FileInfo] = []
+    public var file: FileInfo? {
+        get { files.first { !$0.fromClient } ?? files.first }
+        set { files = newValue.map { [$0] } ?? [] }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case type, transport, client, server, startSeconds

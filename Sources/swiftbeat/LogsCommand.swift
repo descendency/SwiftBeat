@@ -1,20 +1,22 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
 
 struct Logs: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Write Zeek-style typed logs (conn/http/dns/ssl/x509/ssh/files/weird) from a capture.",
+        abstract: "Write Zeek-style typed logs (conn/http/dns/ssl/x509/ssh/quic/files/weird) from a capture.",
         discussion: """
             Runs one connection-aware pass and writes a typed log per
-            protocol into --log-dir: conn.log, http.log, dns.log, and
-            ssl.log. Every line carries the connection UID, so a request
-            in http.log links back to its conn.log record. TSV with a
-            header by default, or JSON lines with --json. A protocol with
-            no traffic leaves no file.
+            protocol into --log-dir: conn.log, http.log, dns.log, ssl.log,
+            x509.log, ssh.log, files.log, and weird.log. Every line carries
+            the connection UID, so a request in http.log links back to its
+            conn.log record. TSV with a header by default, or JSON lines
+            with --json. A protocol with no traffic leaves no file.
 
                 swiftbeat logs -r capture.pcap
                 swiftbeat logs -r capture.pcap --log-dir ./out --json
+                swiftbeat logs -r capture.pcap --eve eve.json
                 sudo swiftbeat logs -i en0 tcp
             """
     )
@@ -64,15 +66,12 @@ struct Logs: AsyncParsableCommand {
             let logs = LogSet(directory: directory, format: format, evePath: evePath)
             defer { logs.close() }
 
-            var bus = EventBus()
-            bus.subscribe { logs.handle($0) }
-
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
-                _ = try await analysis.run(defragmented(reader.packets()), bus: bus)
+                _ = try await analysis.run(defragmented(reader.packets()), logs: logs)
             } else {
                 let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
-                _ = try await analysis.run(defragmented(capture.packets()), bus: bus)
+                _ = try await analysis.run(defragmented(capture.packets()), logs: logs)
             }
             return logs.totals
         }
@@ -83,7 +82,7 @@ struct Logs: AsyncParsableCommand {
         let counts = try await captureTask.value
         var summary = "Wrote \(counts.conn) conn, \(counts.http) http, "
             + "\(counts.dns) dns, \(counts.ssl) ssl, \(counts.x509) x509, "
-            + "\(counts.ssh) ssh, \(counts.files) files, \(counts.weird) weird records to \(directory)."
+            + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird records to \(directory)."
         if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
         writeStandardError(summary)
     }

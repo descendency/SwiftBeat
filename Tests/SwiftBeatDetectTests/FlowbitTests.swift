@@ -169,4 +169,29 @@ struct FlowbitTests {
         #expect(e.inspect(packet(payload: "LOGIN")).isEmpty)
         #expect(e.inspect(packet(payload: "SECRET")).isEmpty)
     }
+
+    @Test("remove clears finished flows and maxFlows bounds live-capture growth")
+    func evictionAndRemoval() {
+        let store = FlowbitStore(maxFlows: 3)
+        let k1 = FlowKey(transport: "tcp", between: Endpoint(address: "10.0.0.1", port: 1), and: Endpoint(address: "1.1.1.1", port: 80))
+        let k2 = FlowKey(transport: "tcp", between: Endpoint(address: "10.0.0.1", port: 2), and: Endpoint(address: "1.1.1.1", port: 80))
+        let k3 = FlowKey(transport: "tcp", between: Endpoint(address: "10.0.0.1", port: 3), and: Endpoint(address: "1.1.1.1", port: 80))
+        let k4 = FlowKey(transport: "tcp", between: Endpoint(address: "10.0.0.1", port: 4), and: Endpoint(address: "1.1.1.1", port: 80))
+
+        store.set(k1, "a")
+        store.set(k2, "b")
+        store.setFlowint(k3, "n", 7)
+        #expect(store.trackedFlowCount == 3)
+
+        // Adding a 4th flow evicts the oldest (k1).
+        store.set(k4, "d")
+        #expect(store.trackedFlowCount == 3)
+        #expect(!store.isSet(k1, "a"))
+        #expect(store.isSet(k4, "d"))
+
+        // Explicit removal on connection close clears both bits and ints.
+        store.remove(k3)
+        #expect(store.flowint(k3, "n") == nil)
+        #expect(store.trackedFlowCount == 2)
+    }
 }

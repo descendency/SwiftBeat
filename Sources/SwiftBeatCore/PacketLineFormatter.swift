@@ -1,4 +1,4 @@
-import SwiftPacket
+import SwiftPacketCore
 
 /// One captured packet, rendered for display and accounting.
 public struct PacketRecord: Sendable {

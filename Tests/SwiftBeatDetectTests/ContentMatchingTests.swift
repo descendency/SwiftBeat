@@ -37,13 +37,17 @@ struct ContentMatchingTests {
         #expect(!matches([content("CAT")], "concatenate"))
     }
 
-    @Test("offset skips leading bytes; depth limits the window")
+    @Test("offset skips leading bytes; depth limits the window from offset")
     func offsetAndDepth() {
         // "abc" appears at index 0 and 6.
-        #expect(matches([content("abc", offset: 3)], "abcXYZabc"))     // found at 6
-        #expect(!matches([content("abc", depth: 6, offset: 3)], "abcXYZabc")) // window [3,6) excludes both
-        #expect(matches([content("abc", depth: 3)], "abcXYZ"))         // within first 3 bytes
-        #expect(!matches([content("XYZ", depth: 3)], "abcXYZ"))        // outside first 3
+        #expect(matches([content("abc", offset: 3)], "abcXYZabc"))            // found at 6
+        #expect(!matches([content("abc", depth: 3, offset: 3)], "abcXYZabc")) // window [3,6) excludes both
+        #expect(matches([content("abc", depth: 6, offset: 3)], "abcXYZabc"))  // window [3,9) finds index 6
+        #expect(matches([content("abc", depth: 3)], "abcXYZ"))                // within first 3 bytes
+        #expect(!matches([content("XYZ", depth: 3)], "abcXYZ"))               // outside first 3
+        // offset > depth (Suricata: inspect `depth` bytes starting at `offset`)
+        #expect(matches([content("END", depth: 4, offset: 10)], "0123456789END!"))
+        #expect(!matches([content("END", depth: 2, offset: 10)], "0123456789END!"))
     }
 
     @Test("Negated content must be absent")
@@ -63,6 +67,20 @@ struct ContentMatchingTests {
     func within() {
         #expect(matches([content("A"), content("B", within: 2)], "A_B"))       // B within 2
         #expect(!matches([content("A"), content("B", within: 2)], "A____B"))   // B too far
+    }
+
+    @Test("distance and within combine as [previousEnd+distance, previousEnd+distance+within)")
+    func distanceAndWithin() {
+        // Skip 5 bytes after "A", then find "B" within the next 2 bytes ([6, 8)).
+        #expect(matches([content("A"), content("B", distance: 5, within: 2)], "A12345_B"))
+        #expect(!matches([content("A"), content("B", distance: 5, within: 2)], "A12345__B"))
+    }
+
+    @Test("Relative content backtracks to a later occurrence of an earlier pattern")
+    func backtracking() {
+        // First "A" at index 0 has no "B" within 2 bytes; second "A" at index 4 does.
+        #expect(matches([content("A"), content("B", distance: 0, within: 2)], "AxxxAB"))
+        #expect(!matches([content("A"), content("B", distance: 0, within: 2)], "AxxxAxxB"))
     }
 
     @Test("Multiple contents on one buffer must all match")

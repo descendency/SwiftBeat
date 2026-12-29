@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
@@ -63,9 +64,9 @@ struct Flows: AsyncParsableCommand {
         let emitJSON = json
 
         let captureTask = Task { () -> FlowSummary in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             let emit: @Sendable (FlowRecord) -> Void = { record in
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
                 if emitJSON,
                    let data = try? encoder.encode(record),
                    let line = String(data: data, encoding: .utf8) {
@@ -95,6 +96,6 @@ struct Flows: AsyncParsableCommand {
         defer { sigintSource.cancel() }
 
         let summary = try await captureTask.value
-        print(summary.summaryText)
+        writeStandardError(summary.summaryText)
     }
 }

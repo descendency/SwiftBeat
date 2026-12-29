@@ -58,7 +58,12 @@ struct MultiPatternMatcher: Sendable {
                 while f != 0 && children[f][b] == nil { f = fail[f] }
                 let target = children[f][b] ?? 0
                 fail[v] = (target == v) ? 0 : target
-                outputs[v].append(contentsOf: outputs[fail[v]])
+                if !outputs[fail[v]].isEmpty {
+                    var seen = Set(outputs[v])
+                    for id in outputs[fail[v]] where seen.insert(id).inserted {
+                        outputs[v].append(id)
+                    }
+                }
             }
         }
 
@@ -68,10 +73,10 @@ struct MultiPatternMatcher: Sendable {
         self.isEmpty = !added
     }
 
-    /// The set of pattern IDs whose pattern occurs anywhere in `haystack`.
-    func matchedIDs(in haystack: [UInt8]) -> Set<Int> {
-        guard !isEmpty else { return [] }
-        var result = Set<Int>()
+    /// Appends every pattern ID occurring in `haystack` into `result`,
+    /// avoiding intermediate set allocations on the hot path.
+    func matchIDs(in haystack: [UInt8], into result: inout Set<Int>) {
+        guard !isEmpty else { return }
         var state = 0
         for raw in haystack {
             let b = Self.fold(raw)
@@ -79,6 +84,12 @@ struct MultiPatternMatcher: Sendable {
             state = children[state][b] ?? 0
             if !outputs[state].isEmpty { result.formUnion(outputs[state]) }
         }
+    }
+
+    /// The set of pattern IDs whose pattern occurs anywhere in `haystack`.
+    func matchedIDs(in haystack: [UInt8]) -> Set<Int> {
+        var result = Set<Int>()
+        matchIDs(in: haystack, into: &result)
         return result
     }
 

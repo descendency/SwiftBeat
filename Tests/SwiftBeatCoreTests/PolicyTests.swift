@@ -70,6 +70,30 @@ struct PolicyTests {
         #expect(event.isSet("user_agent"))
     }
 
+    @Test("An SSH transaction adapts to ssh_established with HASSH fields")
+    func adaptsSSH() {
+        let tx = TransactionEvent(
+            type: "ssh", transport: "tcp",
+            client: Endpoint(address: "10.0.0.1", port: 50000),
+            server: Endpoint(address: "10.0.0.2", port: 22),
+            startSeconds: 0, durationMilliseconds: 5, status: .ok,
+            query: "SSH-2.0-OpenSSH_9.0", response: "SSH-2.0-OpenSSH_8.9",
+            bytesOut: 64, bytesIn: 64, uid: "Cssh",
+            inspectionFields: [
+                .sshClientVersion: Array("SSH-2.0-OpenSSH_9.0".utf8),
+                .sshServerVersion: Array("SSH-2.0-OpenSSH_8.9".utf8),
+                .sshHassh: Array("ec7378c1a92f5a8dde428b7ddf084b7b".utf8),
+                .sshHasshServer: Array("b12d2871a1189eff20364cf5333619ee".utf8),
+            ]
+        )
+        let events = PolicyEvent.from(.transaction(tx, Date(timeIntervalSince1970: 5)))
+        #expect(events.count == 1)
+        #expect(events[0].name == "ssh_established")
+        #expect(events[0].string("client") == "SSH-2.0-OpenSSH_9.0")
+        #expect(events[0].string("hassh") == "ec7378c1a92f5a8dde428b7ddf084b7b")
+        #expect(events[0].string("hassh_server") == "b12d2871a1189eff20364cf5333619ee")
+    }
+
     @Test("Raw packets carry no policy event")
     func packetsIgnored() {
         // A .transaction of an unknown type also yields nothing.

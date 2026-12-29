@@ -168,4 +168,28 @@ struct RuleParsingTests {
             _ = try RuleParser.parse(#"alert tcp any -> any any (sid:1;)"#)  // 6 fields
         }
     }
+
+    @Test("Header address and port lists with spaces parse cleanly")
+    func spacedHeaderLists() throws {
+        let rule = try RuleParser.parse(
+            #"alert tcp [10.0.0.0/8, 192.168.0.0/16] any -> $EXTERNAL_NET [80, 443] (msg:"spaced"; sid:30;)"#
+        )
+        #expect(rule.header.source == .list([
+            .ipv4(IPv4Network("10.0.0.0/8")!),
+            .ipv4(IPv4Network("192.168.0.0/16")!),
+        ]))
+        #expect(rule.header.destinationPort == .list([.single(80), .single(443)]))
+    }
+
+    @Test("Unknown dotted keyword with a value is preserved as unsupported")
+    func unknownDottedKeywordWithValue() throws {
+        let rule = try RuleParser.parse(
+            #"alert tls any any -> any any (msg:"old tls"; tls.version:1.0; sid:31;)"#
+        )
+        let hasUnsupported = rule.matchers.contains {
+            if case .unsupported(keyword: "tls.version", value: "1.0") = $0 { return true }
+            return false
+        }
+        #expect(hasUnsupported)
+    }
 }

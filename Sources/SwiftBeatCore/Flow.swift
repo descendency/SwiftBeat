@@ -1,5 +1,4 @@
 import Foundation
-import SwiftPacket
 
 /// One side of a conversation: an IP address and (when the transport
 /// has one) a port. `port == 0` means "no port" (non-TCP/UDP traffic).

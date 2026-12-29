@@ -1,3 +1,4 @@
+import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
@@ -9,16 +10,16 @@ struct Notices: AsyncParsableCommand {
         discussion: """
             Runs one connection-aware pass, converts the event stream into
             semantic policy events (http_request, dns_request,
-            ssl_established, connection_state_remove), and applies the
-            built-in policy handlers. Notices print as TSV, or append to a
-            file with --notice-log. Each notice carries the connection UID,
-            linking it back to conn.log.
-
-            The handlers are written in Swift today; the same policy engine
-            is the intended host for an embedded policy language later.
+            ssl_established, ssh_established, file_hash,
+            connection_state_remove), and applies either the built-in
+            handlers or a policy script loaded via --policy. Optionally
+            loads a Zeek-style intel feed via --intel. Notices print as TSV,
+            or append to a file with --notice-log. Each notice carries the
+            connection UID, linking it back to conn.log.
 
                 swiftbeat notice -r capture.pcap
-                swiftbeat notice -r capture.pcap --notice-log notice.log
+                swiftbeat notice -r capture.pcap --policy policy/sample.policy
+                swiftbeat notice -r capture.pcap --intel indicators.tsv --notice-log notice.log
                 sudo swiftbeat notice -i en0
             """
     )
@@ -149,17 +150,17 @@ private final class NoticeWriter: @unchecked Sendable {
             manager.createFile(atPath: path, contents: nil)
         }
         let handle = FileHandle(forWritingAtPath: path)
-        handle?.seekToEndOfFile()
+        _ = try? handle?.seekToEnd()
         self.fileHandle = handle
     }
 
     func write(_ notice: Notice) {
         guard let fileHandle else { return }
         if !wroteHeader {
-            fileHandle.write(Data((Notice.logHeader + "\n").utf8))
+            try? fileHandle.write(contentsOf: Data((Notice.logHeader + "\n").utf8))
             wroteHeader = true
         }
-        fileHandle.write(Data((notice.logLine + "\n").utf8))
+        try? fileHandle.write(contentsOf: Data((notice.logLine + "\n").utf8))
     }
 
     func close() { try? fileHandle?.close() }

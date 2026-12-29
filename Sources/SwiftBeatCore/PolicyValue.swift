@@ -50,6 +50,7 @@ public enum PolicyValue: Sendable, Equatable {
         switch self {
         case .double(let value), .interval(let value): value
         case .count(let value): Double(value)
+        case .port(let value): Double(value)
         default: nil
         }
     }

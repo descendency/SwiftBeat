@@ -106,7 +106,7 @@ public struct PolicyProgram: Sendable {
 
     static func evalBool(_ expr: PolicyExpr, _ event: PolicyEvent, _ state: PolicyState) -> Bool {
         switch expr {
-        case .field(let name): event.isSet(name)
+        case .field(let name): (event[name] ?? .unset).isTruthy
         case .state(let ref): readState(ref, event, state).isTruthy
         case .stringLiteral(let value): !value.isEmpty
         case .numberLiteral(let value): value != 0
@@ -121,6 +121,13 @@ public struct PolicyProgram: Sendable {
     }
 
     static func compare(_ a: PolicyValue, _ b: PolicyValue, _ op: ComparisonOp) -> Bool {
+        if a == .unset || b == .unset {
+            switch op {
+            case .eq: return a == b
+            case .neq: return a != b
+            case .lt, .gt, .le, .ge: return false
+            }
+        }
         if let ai = a.intValue, let bi = b.intValue {
             switch op {
             case .eq: return ai == bi
@@ -129,6 +136,16 @@ public struct PolicyProgram: Sendable {
             case .gt: return ai > bi
             case .le: return ai <= bi
             case .ge: return ai >= bi
+            }
+        }
+        if let ad = a.doubleValue, let bd = b.doubleValue {
+            switch op {
+            case .eq: return ad == bd
+            case .neq: return ad != bd
+            case .lt: return ad < bd
+            case .gt: return ad > bd
+            case .le: return ad <= bd
+            case .ge: return ad >= bd
             }
         }
         let ax = a.stringValue ?? a.description

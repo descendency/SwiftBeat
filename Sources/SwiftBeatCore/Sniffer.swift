@@ -1,4 +1,4 @@
-import SwiftPacket
+import SwiftPacketCore
 
 /// Statistics accumulated over one capture session.
 public struct CaptureReport: Sendable {
@@ -66,6 +66,11 @@ public struct Sniffer {
         let clock = ContinuousClock()
         let start = clock.now
         var report = CaptureReport()
+
+        if let max = configuration.maxPackets, max <= 0 {
+            report.duration = clock.now - start
+            return report
+        }
 
         do {
             for try await captured in source {

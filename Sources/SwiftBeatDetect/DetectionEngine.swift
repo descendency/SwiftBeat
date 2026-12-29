@@ -39,8 +39,6 @@ public struct DetectionEngine: Sendable {
     private let icmpIndex: PrefilterIndex
     private let ipIndex: PrefilterIndex
     private let transactionIndex: PrefilterIndex
-    /// Compiled `pcre` patterns, keyed by the rule's `sid`.
-    private let pcreBySID: [Int: [CompiledPCRE]]
     /// The loaded `dataset`/`datarep` files referenced by the rules.
     private let datasets: DatasetStore
     public let stats: Stats
@@ -60,19 +58,22 @@ public struct DetectionEngine: Sendable {
         }
         self.datasets = datasets
 
-        var tcp: [Rule] = [], udp: [Rule] = [], icmp: [Rule] = [], ip: [Rule] = []
-        var transaction: [Rule] = []
-        var pcreBySID: [Int: [CompiledPCRE]] = [:]
+        var tcp: [Rule] = [], tcpPCRE: [[CompiledPCRE]] = []
+        var udp: [Rule] = [], udpPCRE: [[CompiledPCRE]] = []
+        var icmp: [Rule] = [], icmpPCRE: [[CompiledPCRE]] = []
+        var ip: [Rule] = [], ipPCRE: [[CompiledPCRE]] = []
+        var transaction: [Rule] = [], transactionPCRE: [[CompiledPCRE]] = []
         var stats = Stats()
         stats.totalRules = rules.count
 
         for rule in rules {
-            // An uninterpreted keyword means an unchecked constraint.
+            // An uninterpreted keyword or unknown sticky buffer means an
+            // unchecked constraint — defer rather than risk false positives.
             let hasUnsupported = rule.matchers.contains { matcher in
                 if case .unsupported = matcher { return true }
                 return false
             }
-            if hasUnsupported {
+            if hasUnsupported || rule.hasUnknownBuffer {
                 stats.deferredForKeyword += 1
                 continue
             }
@@ -85,8 +86,8 @@ public struct DetectionEngine: Sendable {
                 continue
             }
 
-            // A rule can't be both packet-only (dsize/ttl/flags) and
-            // app-layer: there's no packet on the transaction path.
+            // A rule can't be both packet-only (dsize/ttl/flags/itype/icode)
+            // and app-layer: there's no packet on the transaction path.
             let appLayer = rule.referencesAppLayerBuffer || rule.header.proto.isApplicationLayer
             if appLayer && rule.hasPacketOnlyMatchers {
                 stats.deferredForKeyword += 1
@@ -96,6 +97,7 @@ public struct DetectionEngine: Sendable {
             switch rule.header.proto {
             case .http, .dns, .tls:
                 transaction.append(rule)
+                transactionPCRE.append(compiled)
                 stats.transactionRules += 1
             case .other:
                 stats.skippedProtocol += 1
@@ -103,28 +105,26 @@ public struct DetectionEngine: Sendable {
             case .tcp, .udp, .icmp, .ip:
                 if appLayer {
                     transaction.append(rule)
+                    transactionPCRE.append(compiled)
                     stats.transactionRules += 1
                 } else {
                     stats.packetRules += 1
                     switch rule.header.proto {
-                    case .tcp: tcp.append(rule)
-                    case .udp: udp.append(rule)
-                    case .icmp: icmp.append(rule)
-                    case .ip: ip.append(rule)
+                    case .tcp: tcp.append(rule); tcpPCRE.append(compiled)
+                    case .udp: udp.append(rule); udpPCRE.append(compiled)
+                    case .icmp: icmp.append(rule); icmpPCRE.append(compiled)
+                    case .ip: ip.append(rule); ipPCRE.append(compiled)
                     default: break
                     }
                 }
             }
-
-            if !compiled.isEmpty { pcreBySID[rule.meta.sid] = compiled }
         }
 
-        self.pcreBySID = pcreBySID
-        let tcpIndex = PrefilterIndex(rules: tcp)
-        let udpIndex = PrefilterIndex(rules: udp)
-        let icmpIndex = PrefilterIndex(rules: icmp)
-        let ipIndex = PrefilterIndex(rules: ip)
-        let transactionIndex = PrefilterIndex(rules: transaction)
+        let tcpIndex = PrefilterIndex(rules: tcp, compiledPCREs: tcpPCRE)
+        let udpIndex = PrefilterIndex(rules: udp, compiledPCREs: udpPCRE)
+        let icmpIndex = PrefilterIndex(rules: icmp, compiledPCREs: icmpPCRE)
+        let ipIndex = PrefilterIndex(rules: ip, compiledPCREs: ipPCRE)
+        let transactionIndex = PrefilterIndex(rules: transaction, compiledPCREs: transactionPCRE)
 
         stats.fastPatternRules =
             tcpIndex.fastPatternCount + udpIndex.fastPatternCount
@@ -176,7 +176,7 @@ public struct DetectionEngine: Sendable {
             if !icmpMatches(rule, packet) { continue }
             if !auxiliaryMatches(rule, packet: packet, buffer: provider) { continue }
             guard ContentEvaluator.matches(rule.contentMatches, buffer: provider) else { continue }
-            guard pcreMatches(rule.meta.sid, buffer: provider) else { continue }
+            guard pcreMatches(index.compiledPCREs[i], buffer: provider) else { continue }
             guard datasetMatches(rule, buffer: provider) else { continue }
             guard flowbitGatePasses(rule, key: flowKey, store: flowbits) else { continue }
             // The rule fully matched: apply its bit changes, then alert
@@ -290,9 +290,8 @@ public struct DetectionEngine: Sendable {
     }
 
     /// Every `pcre` on the rule must match (or, if negated, not match).
-    private func pcreMatches(_ sid: Int, buffer provider: (BufferKind) -> [UInt8]?) -> Bool {
-        guard let patterns = pcreBySID[sid] else { return true }
-        return patterns.allSatisfy { $0.matches(buffer: provider) }
+    private func pcreMatches(_ patterns: [CompiledPCRE], buffer provider: (BufferKind) -> [UInt8]?) -> Bool {
+        patterns.allSatisfy { $0.matches(buffer: provider) }
     }
 
     /// `dataset`/`datarep` gates: the buffer's value must be (or not be)
@@ -348,7 +347,7 @@ public struct DetectionEngine: Sendable {
             if let flow = rule.flowSpec, !flowMatchesTransaction(flow, transaction) { continue }
             if !auxiliaryMatches(rule, packet: nil, buffer: provider) { continue }
             guard ContentEvaluator.matches(rule.contentMatches, buffer: provider) else { continue }
-            guard pcreMatches(rule.meta.sid, buffer: provider) else { continue }
+            guard pcreMatches(transactionIndex.compiledPCREs[i], buffer: provider) else { continue }
             guard datasetMatches(rule, buffer: provider) else { continue }
             guard flowbitGatePasses(rule, key: flowKey, store: flowbits) else { continue }
             applyFlowbits(rule, key: flowKey, store: flowbits)
@@ -401,7 +400,7 @@ public struct DetectionEngine: Sendable {
             sourcePort: tx.clientPort,
             destinationAddress: tx.serverAddress,
             destinationPort: tx.serverPort,
-            timestampSeconds: timestamp.timeIntervalSince1970
+            timestampSeconds: timestamp.timeIntervalSince1970, transport: tx.transport
         )
     }
 }

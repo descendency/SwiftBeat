@@ -1,21 +1,11 @@
 import Foundation
-import SwiftPacket
-import SwiftFlow
+import SwiftPacketCore
+import SwiftFlowCore
 
 /// The unified analysis loop for the detection/logging/policy commands
 /// (`ids`, `logs`, `notice`).
 ///
-/// This is now a thin adapter over SwiftFlow's `FlowEngine`: SwiftFlow
-/// decodes each packet **once** and drives flow tracking, packet
-/// inspection, anomaly detection, DNS correlation, and app-layer stream
-/// analysis, publishing typed events. This adapter translates each
-/// SwiftFlow `FlowEvent` into SwiftBeat's `NetworkEvent` (see
-/// `SwiftFlowAdapter.swift`) so the detection engine, policy layer, and
-/// log renderers subscribe to the bus unchanged.
-///
-/// (Before SwiftFlow, SwiftBeat owned this whole stateful engine and
-/// decoded each packet 4–5 times — once per consumer. The decode-once
-/// win now lives in the library.)
+/// Render native observations before adapting them for policy and detection.
 public struct AnalysisEngine: Sendable {
     public struct Summary: Sendable {
         public var packets = 0
@@ -32,24 +22,21 @@ public struct AnalysisEngine: Sendable {
 
     public func run<Source: AsyncSequence>(
         _ source: Source,
-        bus: EventBus
+        bus: EventBus? = nil,
+        logs: LogSet? = nil
     ) async throws -> Summary where Source.Element == CapturedPacket {
-        var analyzers = SwiftFlow.AnalyzerRegistry()
-        analyzers.register(SwiftFlow.HTTPConnectionAnalyzer.self)
-        analyzers.register(SwiftFlow.TLSConnectionAnalyzer.self)
-        analyzers.register(SwiftFlow.SSHConnectionAnalyzer.self)
-
-        let engine = SwiftFlow.FlowEngine(
-            analyzers: analyzers,
-            configuration: .init(packetEvents: true, weirdDetection: weirdDetection)
+        let engine = SwiftFlowCore.FlowEngine(
+            analyzers: standardAnalyzers(),
+            configuration: .init(packetEvents: bus != nil, weirdDetection: weirdDetection)
         )
 
         // Count adapted packet events (SwiftFlow emits one per IP packet),
         // which is SwiftBeat's `inspected` stat.
         let inspected = InspectedCounter()
-        var flowBus = SwiftFlow.FlowEventBus()
+        var flowBus = SwiftFlowCore.FlowEventBus()
         flowBus.subscribe { flowEvent in
-            guard let event = NetworkEvent(flowEvent: flowEvent) else { return }
+            logs?.handle(flowEvent)
+            guard let bus, let event = NetworkEvent(flowEvent: flowEvent) else { return }
             if case .packet = event { inspected.increment() }
             bus.publish(event)
         }

@@ -1,18 +1,21 @@
+import SwiftFlowCore
+import SwiftBeatZeek
+import SwiftBeatEVE
 import Foundation
 import Testing
 @testable import SwiftBeatCore
 
 @Suite("Protocol logs")
 struct ProtocolLogTests {
-    private func httpEvent() -> TransactionEvent {
-        TransactionEvent(
-            type: "http", transport: "tcp",
-            client: Endpoint(address: "10.0.0.1", port: 44000),
-            server: Endpoint(address: "93.184.216.34", port: 80),
-            startSeconds: 0, durationMilliseconds: 12.5, status: .ok,
+    private func httpEvent() -> Transaction {
+        Transaction(
+            type: "http", transport: .tcp,
+            client: FlowEndpoint(address: IPAddress("10.0.0.1")!, port: 44000),
+            server: FlowEndpoint(address: IPAddress("93.184.216.34")!, port: 80),
+            start: .zero, latency: .milliseconds(12.5), status: .ok,
             query: "GET /index.html", response: "200 OK",
             bytesOut: 100, bytesIn: 500, uid: "Chttp",
-            inspectionFields: [
+            buffers: [
                 .httpMethod: Array("GET".utf8),
                 .httpUri: Array("/index.html".utf8),
                 .httpHost: Array("example.com".utf8),
@@ -22,43 +25,44 @@ struct ProtocolLogTests {
         )
     }
 
-    private func dnsEvent() -> TransactionEvent {
-        TransactionEvent(
-            type: "dns", transport: "udp",
-            client: Endpoint(address: "10.0.0.2", port: 54321),
-            server: Endpoint(address: "10.0.0.1", port: 53),
-            startSeconds: 0, durationMilliseconds: nil, status: .ok,
+    private func dnsEvent() -> Transaction {
+        Transaction(
+            type: "dns", transport: .udp,
+            client: FlowEndpoint(address: IPAddress("10.0.0.2")!, port: 54321),
+            server: FlowEndpoint(address: IPAddress("10.0.0.1")!, port: 53),
+            start: .zero, latency: nil, status: .ok,
             query: "example.com", response: nil,
             bytesOut: 71, bytesIn: 0, uid: "Cdns",
-            inspectionFields: [.dnsQuery: Array("example.com".utf8)]
+            buffers: [.dnsQuery: Array("example.com".utf8)]
         )
     }
 
-    private func tlsEvent() -> TransactionEvent {
-        TransactionEvent(
-            type: "tls", transport: "tcp",
-            client: Endpoint(address: "10.0.0.3", port: 50000),
-            server: Endpoint(address: "93.184.216.34", port: 443),
-            startSeconds: 0, durationMilliseconds: nil, status: .ok,
+    private func tlsEvent() -> Transaction {
+        Transaction(
+            type: "tls", transport: .tcp,
+            client: FlowEndpoint(address: IPAddress("10.0.0.3")!, port: 50000),
+            server: FlowEndpoint(address: IPAddress("93.184.216.34")!, port: 443),
+            start: .zero, latency: nil, status: .ok,
             query: "example.com", response: "TLS 1.3, TLS_AES_128_GCM_SHA256",
             bytesOut: 200, bytesIn: 2000, uid: "Cssl",
-            inspectionFields: [.tlsSni: Array("example.com".utf8)]
+            buffers: [.tlsSni: Array("example.com".utf8)]
         )
     }
 
-    private func sampleConnection() -> ConnectionRecord {
-        ConnectionRecord(
-            ts: 100, uid: "Cconn", originatorAddress: "10.0.0.1", originatorPort: 44000,
-            responderAddress: "93.184.216.34", responderPort: 80, proto: "tcp",
-            service: "http", duration: 0.5, originatorBytes: 100, responderBytes: 500,
-            connectionState: "SF", history: "ShADadFf", originatorPackets: 5,
-            originatorIPBytes: 400, responderPackets: 4, responderIPBytes: 800
+    private func sampleConnection() -> SwiftFlowCore.Flow {
+        SwiftFlowCore.Flow(
+            start: Date(timeIntervalSince1970: 100), uid: "Cconn",
+            originator: FlowEndpoint(address: IPAddress("10.0.0.1")!, port: 44000),
+            responder: FlowEndpoint(address: IPAddress("93.184.216.34")!, port: 443),
+            transport: .tcp, service: "ssl", duration: 0.5, originatorBytes: 100, responderBytes: 500,
+            originatorPackets: 5, responderPackets: 4, originatorIPBytes: 400, responderIPBytes: 800,
+            state: .finished, history: "ShADadFf", communityID: nil
         )
     }
 
     @Test("HTTP record maps analyzer buffers to Zeek columns")
     func httpRecord() throws {
-        let record = try #require(HTTPLogRecord(event: httpEvent(), date: Date(timeIntervalSince1970: 1000)))
+        let record = try #require(HTTPLogRecord(transaction: httpEvent(), time: CaptureTime(wallClock: Date(timeIntervalSince1970: 1000), offset: .zero)))
         #expect(record.method == "GET")
         #expect(record.uri == "/index.html")
         #expect(record.host == "example.com")
@@ -81,7 +85,7 @@ struct ProtocolLogTests {
 
     @Test("SSL record splits the negotiated handshake and keeps the SNI")
     func sslRecord() throws {
-        let record = try #require(SSLLogRecord(event: tlsEvent(), date: Date(timeIntervalSince1970: 3000)))
+        let record = try #require(SSLLogRecord(transaction: tlsEvent(), time: CaptureTime(wallClock: Date(timeIntervalSince1970: 3000), offset: .zero)))
         #expect(record.serverName == "example.com")
         #expect(record.version == "TLS 1.3")
         #expect(record.cipher == "TLS_AES_128_GCM_SHA256")
@@ -91,13 +95,13 @@ struct ProtocolLogTests {
     @Test("SSL record carries JA3, JA3S, and the negotiated ALPN")
     func sslFingerprints() throws {
         var event = tlsEvent()
-        event.inspectionFields[.tlsJa3] = Array("771aabbccddeeff00112233445566778".utf8)
-        event.inspectionFields[.tlsJa3s] = Array("8877665544332211ffeeddccbbaa1177".utf8)
-        event.inspectionFields[.tlsAlpn] = Array("h2".utf8)
-        event.inspectionFields[.tlsVersion] = Array("TLS 1.3".utf8)
-        event.inspectionFields[.tlsCipher] = Array("TLS_AES_128_GCM_SHA256".utf8)
+        event.buffers[.tlsJa3] = Array("771aabbccddeeff00112233445566778".utf8)
+        event.buffers[.tlsJa3s] = Array("8877665544332211ffeeddccbbaa1177".utf8)
+        event.buffers[.tlsAlpn] = Array("h2".utf8)
+        event.buffers[.tlsVersion] = Array("TLS 1.3".utf8)
+        event.buffers[.tlsCipher] = Array("TLS_AES_128_GCM_SHA256".utf8)
 
-        let record = try #require(SSLLogRecord(event: event, date: Date(timeIntervalSince1970: 3000)))
+        let record = try #require(SSLLogRecord(transaction: event, time: CaptureTime(wallClock: Date(timeIntervalSince1970: 3000), offset: .zero)))
         #expect(record.ja3 == "771aabbccddeeff00112233445566778")
         #expect(record.ja3s == "8877665544332211ffeeddccbbaa1177")
         #expect(record.nextProtocol == "h2")
@@ -110,7 +114,7 @@ struct ProtocolLogTests {
 
     @Test("DNS record is query-level with proto and uid")
     func dnsRecord() throws {
-        let record = try #require(DNSLogRecord(event: dnsEvent(), date: Date(timeIntervalSince1970: 2000)))
+        let record = try #require(DNSLogRecord(transaction: dnsEvent(), time: CaptureTime(wallClock: Date(timeIntervalSince1970: 2000), offset: .zero)))
         #expect(record.query == "example.com")
         #expect(record.proto == "udp")
         #expect(record.uid == "Cdns")
@@ -118,19 +122,19 @@ struct ProtocolLogTests {
 
     @Test("DNS record parses qtype, rcode, and answers from a paired transaction")
     func dnsEnriched() throws {
-        var event = TransactionEvent(
-            type: "dns", transport: "udp",
-            client: Endpoint(address: "10.0.0.2", port: 54321),
-            server: Endpoint(address: "8.8.8.8", port: 53),
-            startSeconds: 0, durationMilliseconds: 12, status: .ok,
+        var event = Transaction(
+            type: "dns", transport: .udp,
+            client: FlowEndpoint(address: IPAddress("10.0.0.2")!, port: 54321),
+            server: FlowEndpoint(address: IPAddress("8.8.8.8")!, port: 53),
+            start: .zero, latency: .milliseconds(12), status: .ok,
             query: "A example.com", response: "NOERROR, 1 answer(s)",
             bytesOut: 71, bytesIn: 87, uid: "Cdns",
-            inspectionFields: [.dnsQuery: Array("example.com".utf8)]
+            buffers: [.dnsQuery: Array("example.com".utf8)]
         )
         event.dnsAnswers = [
-            DNSAnswerInfo(name: "example.com", typeName: "A", rdata: "93.184.216.34", ttl: 60)
+            DNSAnswer(name: "example.com", typeName: "A", rdata: "93.184.216.34", ttl: 60)
         ]
-        let record = try #require(DNSLogRecord(event: event, date: Date(timeIntervalSince1970: 2000)))
+        let record = try #require(DNSLogRecord(transaction: event, time: CaptureTime(wallClock: Date(timeIntervalSince1970: 2000), offset: .zero)))
         #expect(record.query == "example.com")   // raw name from the detection buffer
         #expect(record.queryType == "A")
         #expect(record.responseCode == "NOERROR")
@@ -153,9 +157,9 @@ struct ProtocolLogTests {
 
     @Test("A record builder rejects the wrong transaction type")
     func typeGuard() {
-        #expect(HTTPLogRecord(event: dnsEvent(), date: Date()) == nil)
-        #expect(SSLLogRecord(event: httpEvent(), date: Date()) == nil)
-        #expect(DNSLogRecord(event: tlsEvent(), date: Date()) == nil)
+        #expect(HTTPLogRecord(transaction: dnsEvent(), time: CaptureTime(wallClock: Date(), offset: .zero)) == nil)
+        #expect(SSLLogRecord(transaction: httpEvent(), time: CaptureTime(wallClock: Date(), offset: .zero)) == nil)
+        #expect(DNSLogRecord(transaction: tlsEvent(), time: CaptureTime(wallClock: Date(), offset: .zero)) == nil)
     }
 
     @Test("LogSet writes one typed TSV file per protocol seen, each carrying the uid")
@@ -164,8 +168,8 @@ struct ProtocolLogTests {
         defer { try? FileManager.default.removeItem(atPath: directory) }
 
         let logs = LogSet(directory: directory, format: .tsv)
-        logs.handle(.connection(sampleConnection()))
-        logs.handle(.transaction(httpEvent(), Date(timeIntervalSince1970: 1000)))
+        logs.handle(.flow(sampleConnection()))
+        logs.handle(.transaction(httpEvent(), CaptureTime(wallClock: Date(timeIntervalSince1970: 1000), offset: .zero)))
         logs.close()
 
         #expect(logs.totals.conn == 1)
@@ -190,11 +194,28 @@ struct ProtocolLogTests {
         defer { try? FileManager.default.removeItem(atPath: directory) }
 
         let logs = LogSet(directory: directory, format: .json)
-        logs.handle(.transaction(tlsEvent(), Date(timeIntervalSince1970: 3000)))
+        logs.handle(.transaction(tlsEvent(), CaptureTime(wallClock: Date(timeIntervalSince1970: 3000), offset: .zero)))
         logs.close()
 
         let ssl = try String(contentsOfFile: directory + "/ssl.log", encoding: .utf8)
         #expect(ssl.contains("\"server_name\":\"example.com\""))
         #expect(!ssl.contains("id.orig_h\t"))  // no TSV header
+    }
+
+    @Test("TSV log lines escape tabs and newlines to prevent log injection")
+    func tsvEscapesDelimiters() throws {
+        var event = httpEvent()
+        event.buffers[.httpUri] = Array("/path\twith\ttab\ninjected".utf8)
+        event.buffers[.httpUserAgent] = Array("bad\r\nagent".utf8)
+        let record = try #require(HTTPLogRecord(transaction: event, time: CaptureTime(wallClock: Date(timeIntervalSince1970: 1000), offset: .zero)))
+        let line = record.logLine
+        #expect(!line.contains("\n"))
+        #expect(!line.contains("\r"))
+        let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
+        let headers = HTTPLogRecord.logHeader.split(separator: "\t", omittingEmptySubsequences: false)
+        #expect(columns.count == headers.count)
+        #expect(line.contains("\\x09"))
+        #expect(line.contains("\\x0a"))
+        #expect(line.contains("\\x0d"))
     }
 }

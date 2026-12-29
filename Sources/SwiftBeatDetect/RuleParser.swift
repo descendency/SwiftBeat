@@ -102,7 +102,7 @@ public enum RuleParser {
     // MARK: Header
 
     static func parseHeader(_ text: Substring) throws -> RuleHeader {
-        let fields = text.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        let fields = splitHeaderFields(text)
         guard fields.count == 7 else {
             throw RuleParseFailure.headerFieldCount(fields.count)
         }
@@ -118,6 +118,32 @@ public enum RuleParser {
             destination: try parseAddress(fields[5]),
             destinationPort: try parsePort(fields[6])
         )
+    }
+
+    /// Splits the rule header on whitespace outside `[...]` lists so
+    /// `[10.0.0.0/8, 192.168.0.0/16]` stays a single field.
+    static func splitHeaderFields(_ text: Substring) -> [String] {
+        var fields: [String] = []
+        var current = ""
+        var depth = 0
+        for ch in text {
+            if ch == "[" {
+                depth += 1
+                current.append(ch)
+            } else if ch == "]" {
+                depth = max(0, depth - 1)
+                current.append(ch)
+            } else if (ch == " " || ch == "\t"), depth == 0 {
+                if !current.isEmpty {
+                    fields.append(current)
+                    current = ""
+                }
+            } else {
+                current.append(ch)
+            }
+        }
+        if !current.isEmpty { fields.append(current) }
+        return fields
     }
 
     static func parseDirection(_ token: String) throws -> Direction {
@@ -327,8 +353,8 @@ private struct OptionBuilder {
         case "file_data": currentBuffer = .unknown("file_data")
 
         default:
-            if keyword.contains(".") {
-                // Dotted keyword: a modern sticky buffer.
+            if value == nil, keyword.contains(".") {
+                // Dotted keyword with no value: a modern sticky buffer.
                 currentBuffer = Self.stickyBuffer(keyword)
             } else if let legacy = Self.legacyModifierBuffer(keyword) {
                 // Underscore keyword: a legacy modifier on the last content.
@@ -445,6 +471,8 @@ private struct OptionBuilder {
         case "http.cookie": .httpCookie
         case "dns.query": .dnsQuery
         case "tls.sni": .tlsSni
+        case "ja4.hash": .ja4Hash
+        case "ja4s.hash": .ja4sHash
         case "ja3.hash": .ja3Hash
         case "ja3s.hash": .ja3sHash
         case "tls.cert_subject": .certSubject
