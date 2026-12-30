@@ -7,7 +7,7 @@ and its own decisions to Zeek and Suricata records.
 ## Library consumers
 
 Add the SwiftBeat package and select only the products you need. Both
-renderers depend directly on SwiftFlowCore 0.10.x. They work without
+renderers depend directly on SwiftFlowCore 0.12.x. They work without
 SwiftBeatDetect, the CLI, or libpcap. Use the same SwiftFlow version for
 your event producer and your renderer.
 
@@ -67,6 +67,13 @@ record the intended Zeek and EVE mappings or document why the event is
 inspection-only. Test the typed record, column count, JSON keys and CLI
 delivery against a capture. A new analyzer does not automatically get a log.
 
-SwiftFlow 0.10.x remains usable during migration. Release the SwiftBeat
-products before removing the old imports in a later breaking SwiftFlow
-release. Keep new schema work in SwiftBeat.
+## Compatible releases
+
+| SwiftBeat | SwiftFlow | SwiftPacket | Renderer imports |
+| --- | --- | --- | --- |
+| 0.37.x | 0.10.x | 0.6.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.38.x | 0.12.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
+
+SwiftFlow 0.11.x deprecated its own renderer products. If you use those
+products, update the package requirements and imports together. Applications
+that only consume native events can depend on SwiftFlowCore alone.
