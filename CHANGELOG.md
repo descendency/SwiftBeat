@@ -6,6 +6,22 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `ids` finds rule content that is split across TCP segments. `StreamInspector`
+  matches `tcp` and `ip` content rules against the reassembled stream, keeping
+  2,048 earlier bytes for each direction. Rules about one packet, such as
+  `dsize` and `flags`, do not change.
+- `AnalysisEngine.run` can pass on the reassembled TCP streams.
+
+### Changed
+- The fast-pattern matcher uses a flat table in place of dictionaries. `ids`
+  took 27–53% less time than 0.38.0 on a capture of 165,960 packets, including
+  the new stream matching.
+
+### Fixed
+- DNS over TCP appears in `dns.log`, EVE and policy events. The `dns` command
+  reports it too, and its default filter is now `port 53`.
+
 ## [0.38.0] - 2026-12-29
 
 - Use SwiftFlow 0.12.x and SwiftPacket 0.7.x. SwiftBeatZeek and SwiftBeatEVE

@@ -20,14 +20,19 @@ public struct AnalysisEngine: Sendable {
         self.weirdDetection = weirdDetection
     }
 
+    /// - Parameter streamHandler: receives the reassembled TCP streams, after
+    ///   the packet that completes each piece.
     public func run<Source: AsyncSequence>(
         _ source: Source,
         bus: EventBus? = nil,
-        logs: LogSet? = nil
+        logs: LogSet? = nil,
+        streamHandler: (@Sendable (TCPStreamEvent, Date) -> Void)? = nil
     ) async throws -> Summary where Source.Element == CapturedPacket {
         let engine = SwiftFlowCore.FlowEngine(
             analyzers: standardAnalyzers(),
-            configuration: .init(packetEvents: bus != nil, weirdDetection: weirdDetection)
+            configuration: .init(
+                packetEvents: bus != nil, weirdDetection: weirdDetection,
+                streamEvents: streamHandler != nil)
         )
 
         // Count adapted packet events (SwiftFlow emits one per IP packet),
@@ -35,6 +40,10 @@ public struct AnalysisEngine: Sendable {
         let inspected = InspectedCounter()
         var flowBus = SwiftFlowCore.FlowEventBus()
         flowBus.subscribe { flowEvent in
+            if case .stream(let event, let time) = flowEvent {
+                streamHandler?(event, time.wallClock)
+                return
+            }
             logs?.handle(flowEvent)
             guard let bus, let event = NetworkEvent(flowEvent: flowEvent) else { return }
             if case .packet = event { inspected.increment() }

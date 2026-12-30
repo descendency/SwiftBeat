@@ -65,7 +65,9 @@ let package = Package(
         ),
         .testTarget(
             name: "SwiftBeatDetectTests",
-            dependencies: ["SwiftBeatDetect", "SwiftBeatCore"]
+            dependencies: [
+                "SwiftBeatDetect", "SwiftBeatCore", .product(name: "SwiftFlowCore", package: "SwiftFlow"),
+            ]
         ),
     ],
     // Swift 6 language mode: complete concurrency checking is on by

@@ -712,6 +712,28 @@ public struct Rule: Equatable, Sendable {
         }
     }
 
+    /// True when the rule can match TCP content that spans segments: it
+    /// requires some payload content, and nothing that belongs to one packet.
+    var appliesToStream: Bool {
+        guard header.proto == .tcp || header.proto == .ip, !hasPacketOnlyMatchers,
+            contentMatches.contains(where: { !$0.negated && !$0.pattern.isEmpty })
+        else { return false }
+        return !matchers.contains { matcher in
+            switch matcher {
+            // These describe the whole payload of a packet.
+            case .bufferLength, .dataset, .datarep: true
+            default: false
+            }
+        }
+    }
+
+    /// True when a position counts from the start of the payload.
+    var isAnchoredToStart: Bool {
+        if let first = contentMatches.first, first.distance != nil || first.within != nil { return true }
+        return contentMatches.contains { $0.offset != nil || $0.depth != nil }
+            || pcrePatterns.contains { $0.source.contains("^") || $0.source.contains("\\A") }
+    }
+
     /// True when any matcher targets an unrecognized sticky buffer (such
     /// as `file_data` or an unsupported dotted buffer), so the engine
     /// defers the rule rather than silently failing or false-positiving

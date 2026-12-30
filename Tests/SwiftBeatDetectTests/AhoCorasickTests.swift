@@ -56,4 +56,41 @@ struct AhoCorasickTests {
         let m = matcher([("ab", 1), ("yz", 2)])
         #expect(m.matchedIDs(in: bytes("abcxyz")) == [1, 2])
     }
+
+    /// Every table size and every way to cut the input gives the same answer as
+    /// a plain search.
+    @Test("Matches agree with a plain search", arguments: [1, 40, 200, 1 << 22])
+    func plainSearch(tableLimit: Int) {
+        var generator = SystemRandomNumberGenerator()
+        let alphabet = Array("abAB\u{0}\u{7f}".utf8) + [0xFF, 0x80]
+        func bytes(_ count: Int) -> [UInt8] {
+            (0..<count).map { _ in alphabet.randomElement(using: &generator)! }
+        }
+        func folded(_ bytes: [UInt8]) -> [UInt8] {
+            bytes.map { $0 >= 65 && $0 <= 90 ? $0 + 32 : $0 }
+        }
+        for _ in 0..<60 {
+            let patterns = (0..<25).map { (bytes: bytes(Int.random(in: 1...7)), id: $0) }
+            let matcher = MultiPatternMatcher(patterns: patterns, tableLimit: tableLimit)
+            let text = bytes(80)
+            var expected = Set<[Int]>()
+            for (pattern, id) in patterns {
+                for end in pattern.count...text.count
+                where folded(Array(text[(end - pattern.count)..<end])) == folded(pattern) {
+                    expected.insert([id, end])
+                }
+            }
+            let cut = Int.random(in: 0...80)
+            var found = Set<[Int]>()
+            var state = MultiPatternMatcher.start
+            matcher.scan(Array(text[..<cut]), from: &state) { ids, end in
+                for id in ids { found.insert([id, end]) }
+            }
+            matcher.scan(Array(text[cut...]), from: &state) { ids, end in
+                for id in ids { found.insert([id, cut + end]) }
+            }
+            #expect(found == expected)
+            #expect(matcher.matchedIDs(in: text) == Set(expected.map { $0[0] }))
+        }
+    }
 }

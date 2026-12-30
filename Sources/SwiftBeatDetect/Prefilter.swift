@@ -20,6 +20,8 @@ struct PrefilterIndex: Sendable {
     let compiledPCREs: [[CompiledPCRE]]
     private let unconditional: [Int]
     private let matchers: [BufferKind: MultiPatternMatcher]
+    /// Finds the fast patterns on the raw payload.
+    var payloadMatcher: MultiPatternMatcher? { matchers[.payload] }
 
     init(rules: [Rule], compiledPCREs: [[CompiledPCRE]] = []) {
         self.rules = rules
