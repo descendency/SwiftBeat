@@ -7,7 +7,7 @@ and its own decisions to Zeek and Suricata records.
 ## Library consumers
 
 Add the SwiftBeat package and select only the products you need. Both
-renderers depend directly on SwiftFlowCore 0.12.x. They work without
+renderers depend directly on SwiftFlowCore 0.13.x. They work without
 SwiftBeatDetect, the CLI, or libpcap. Use the same SwiftFlow version for
 your event producer and your renderer.
 

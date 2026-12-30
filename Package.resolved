@@ -1,5 +1,5 @@
 {
-  "originHash" : "09f65854226e46f07f2312f1fbd0f9a87e7998054016d1d8a42450a583aed471",
+  "originHash" : "d6bc4ed2138a0ac115e2454fb78d9ee251196f0a967556382d7179338b0f4a38",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/descendency/SwiftFlow.git",
       "state" : {
-        "revision" : "1a0e80831e8d7ca1181ea648b9f78c608093ceea",
-        "version" : "0.12.0"
+        "revision" : "b32a6149288bf9ddea090f9eef94eb1f6bc5242c",
+        "version" : "0.13.0"
       }
     },
     {

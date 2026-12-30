@@ -125,9 +125,9 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         connectionState = flow.state.rawValue
         history = flow.history
         originatorPackets = flow.originatorPackets
-        originatorIPBytes = flow.originatorIPBytes
+        originatorIPBytes = flow.originatorDatagramBytes ?? flow.originatorIPBytes
         responderPackets = flow.responderPackets
-        responderIPBytes = flow.responderIPBytes
+        responderIPBytes = flow.responderDatagramBytes ?? flow.responderIPBytes
         communityID = flow.communityID
     }
 }
