@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-29
+
 ### Changed
 - Adopt SwiftFlow 0.10.x and SwiftPacket 0.6.x. Import SwiftBeatCapture for
   capture helpers. SwiftBeatCore and SwiftBeatDetect no longer require libpcap.
@@ -14,7 +16,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - Preserve all transaction buffers and both file directions for inspection.
   Match JA4 and JA4S with `ja4.hash` and `ja4s.hash`, and check QUIC SNI
   and fingerprints against intelligence feeds.
-
+- TCPFlags now aliases SwiftFlowCore.TCPFlagSet. Its raw value is UInt16. Detection still matches the eight control bits.
 
 ### Fixed
 - **Linux build**: `ElasticsearchOutput` now conditionally imports

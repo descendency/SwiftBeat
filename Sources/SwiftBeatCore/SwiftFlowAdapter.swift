@@ -47,14 +47,6 @@ extension PacketInspection.Transport {
     }
 }
 
-extension TCPFlags {
-    /// SwiftFlow's `TCPFlagSet` shares SwiftBeat's low-byte bit layout
-    /// (FIN=0 … CWR=7), so the raw byte carries straight across.
-    init(_ flags: SwiftFlowCore.TCPFlagSet) {
-        self.init(rawValue: UInt8(truncatingIfNeeded: flags.rawValue))
-    }
-}
-
 // MARK: - Packet
 
 extension PacketInspection {
@@ -77,7 +69,7 @@ extension PacketInspection {
             icmpType: summary.icmpType,
             icmpCode: summary.icmpCode,
             ipTTL: summary.ttl,
-            tcpFlags: summary.tcpFlags.map(TCPFlags.init)
+            tcpFlags: summary.tcpFlags?.intersection(TCPFlags(rawValue: 0xff))
         )
     }
 }

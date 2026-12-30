@@ -48,3 +48,24 @@ struct ReportingMigrationTests {
         #expect(store.notices(for: .transaction(TransactionEvent(transaction: tx), Date())).count == 2)
     }
 }
+
+extension ReportingMigrationTests {
+    @Test("Document timestamps and endpoints survive native projection without inspection data")
+    func documentCompatibility() throws {
+        let tx = Transaction(type: "http", transport: .tcp,
+            client: FlowEndpoint(address: IPAddress("192.0.2.1")!, port: 12345),
+            server: FlowEndpoint(address: IPAddress("192.0.2.2")!, port: 80),
+            start: .milliseconds(1250), latency: .milliseconds(15), status: .ok,
+            query: "GET /", response: "200", bytesOut: 10, bytesIn: 20, uid: "C1",
+            buffers: [.httpCookie: Array("private".utf8)])
+        let data = try JSONEncoder().encode(TransactionEvent(transaction: tx))
+        let doc = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(doc.keys) == ["type", "transport", "client", "server", "startSeconds",
+            "durationMilliseconds", "status", "query", "response", "bytesOut", "bytesIn", "uid"])
+        #expect(doc["startSeconds"] as? Double == 1.25)
+        #expect(doc["durationMilliseconds"] as? Double == 15)
+        let decoded = try JSONDecoder().decode(TransactionEvent.self, from: data)
+        #expect(decoded.client.address == "192.0.2.1")
+        #expect(decoded.inspectionFields.isEmpty)
+    }
+}

@@ -1,20 +1,7 @@
 import Foundation
+import SwiftFlowCore
 
-/// The eight TCP control-flag bits, in header order (bit 0 = FIN),
-/// so `rawValue` equals the flags byte of the TCP header.
-public struct TCPFlags: OptionSet, Sendable, Hashable {
-    public let rawValue: UInt8
-    public init(rawValue: UInt8) { self.rawValue = rawValue }
-
-    public static let fin = TCPFlags(rawValue: 1 << 0)
-    public static let syn = TCPFlags(rawValue: 1 << 1)
-    public static let rst = TCPFlags(rawValue: 1 << 2)
-    public static let psh = TCPFlags(rawValue: 1 << 3)
-    public static let ack = TCPFlags(rawValue: 1 << 4)
-    public static let urg = TCPFlags(rawValue: 1 << 5)
-    public static let ece = TCPFlags(rawValue: 1 << 6)
-    public static let cwr = TCPFlags(rawValue: 1 << 7)
-}
+public typealias TCPFlags = TCPFlagSet
 
 /// The fields of a decoded packet that detection rules match against.
 ///
