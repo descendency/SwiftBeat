@@ -6,6 +6,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-29
+
+- Use SwiftFlow 0.12.x and SwiftPacket 0.7.x. SwiftBeatZeek and SwiftBeatEVE
+  provide the reporting APIs removed from SwiftFlow. Keep the same SwiftBeat
+  imports and CLI commands when upgrading from 0.37.x.
+
 ## [0.37.0] - 2026-12-29
 
 ### Changed
