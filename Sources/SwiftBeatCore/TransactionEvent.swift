@@ -2,10 +2,8 @@ import SwiftFlowCore
 
 public typealias TransactionField = SwiftFlowCore.TransactionField
 
-/// One request/response transaction observed on the wire — the core
-/// output type of SwiftBeat. Phase 3 emits these for DNS; later
-/// analyzers (HTTP, …) reuse the same schema with their own `type`,
-/// `query`, and `response` conventions.
+/// Stable NDJSON and Elasticsearch document. Native analysis data is
+/// available for matching but deliberately excluded from the wire schema.
 public struct TransactionEvent: Codable, Sendable {
     public typealias Status = Transaction.Status
 
