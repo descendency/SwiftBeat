@@ -10,12 +10,14 @@ import SwiftFlowCore
 // ─────────────────────────────────────────────────────────────────────
 
 /// Standard app-layer analyzers registered for the transaction-producing
-/// commands (`http`, `tls`, `monitor`, `dns` via the DNS tracker).
+/// commands (`http`, `tls`, `monitor`). The engine tracks DNS over UDP itself,
+/// so only DNS over TCP needs an analyzer.
 func standardAnalyzers() -> SwiftFlowCore.AnalyzerRegistry {
     var registry = SwiftFlowCore.AnalyzerRegistry()
     registry.register(SwiftFlowCore.HTTPConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.TLSConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.SSHConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.DNSTCPConnectionAnalyzer.self)
     return registry
 }
 
@@ -148,8 +150,10 @@ public struct DNSTransactionCollector: Sendable {
                 emit(mapped)
             }
         }
+        var analyzers = SwiftFlowCore.AnalyzerRegistry()
+        analyzers.register(SwiftFlowCore.DNSTCPConnectionAnalyzer.self)
         let engine = SwiftFlowCore.FlowEngine(
-            analyzers: SwiftFlowCore.AnalyzerRegistry(),
+            analyzers: analyzers,
             configuration: .init(dns: .init(timeout: timeout), packetEvents: false)
         )
         let flow = try await engine.run(source, bus: bus)

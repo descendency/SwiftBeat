@@ -48,8 +48,11 @@ struct ZeekRendererTests {
             originatorIPBytes: 50, responderIPBytes: 50,
             state: .finished, history: "",
             communityID: "1:T6rtkN+E4x5s/OaoWd1XvhANNDA=",
-            icmpType: 8, icmpCode: 0)
+            icmpType: 8, icmpCode: 0,
+            originatorDatagramBytes: 36)
         let record = ConnLogRecord(flow: flow)
+        #expect(record.originatorIPBytes == 36)  // without the Ethernet header
+        #expect(record.responderIPBytes == 50)  // the frame bytes, when that is all there is
         #expect(record.proto == "icmp")
         #expect(record.originatorPort == 8)  // ICMP type in the port column
         #expect(record.responderPort == 0)  // code in the responder's

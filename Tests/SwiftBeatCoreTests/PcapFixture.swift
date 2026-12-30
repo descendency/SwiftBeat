@@ -106,12 +106,13 @@ enum PcapFixture {
         seq: UInt32,
         ack: UInt32 = 0,
         flags: TCPFlags,
-        payload: [UInt8] = []
+        payload: [UInt8] = [],
+        serverPort: UInt16 = tcpServerPort
     ) -> [UInt8] {
         let source = fromClient ? tcpClient : tcpServer
-        let sourcePort = fromClient ? tcpClientPort : tcpServerPort
+        let sourcePort = fromClient ? tcpClientPort : serverPort
         let destination = fromClient ? tcpServer : tcpClient
-        let destinationPort = fromClient ? tcpServerPort : tcpClientPort
+        let destinationPort = fromClient ? serverPort : tcpClientPort
 
         var segment: [UInt8] = []
         segment.appendBE16(sourcePort)

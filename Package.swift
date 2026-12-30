@@ -20,7 +20,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/descendency/SwiftPacket.git", .upToNextMinor(from: "0.7.0")),
-        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.12.0")),
+        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.13.0")),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
     ],
     targets: [
@@ -65,7 +65,9 @@ let package = Package(
         ),
         .testTarget(
             name: "SwiftBeatDetectTests",
-            dependencies: ["SwiftBeatDetect", "SwiftBeatCore"]
+            dependencies: [
+                "SwiftBeatDetect", "SwiftBeatCore", .product(name: "SwiftFlowCore", package: "SwiftFlow"),
+            ]
         ),
     ],
     // Swift 6 language mode: complete concurrency checking is on by

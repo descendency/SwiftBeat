@@ -13,7 +13,7 @@ struct Dns: AsyncParsableCommand {
             unanswered after --timeout seconds and responses with no \
             matching query are reported too.
 
-            When no filter is given, 'udp port 53' is applied \
+            When no filter is given, 'port 53' is applied \
             kernel-side; pass a trailing BPF expression to override \
             (e.g. for mDNS on port 5353).
 
@@ -35,7 +35,7 @@ struct Dns: AsyncParsableCommand {
     @Flag(help: "Emit transaction events as JSON lines instead of text.")
     var json = false
 
-    @Argument(parsing: .remaining, help: "BPF filter expression (default: 'udp port 53').")
+    @Argument(parsing: .remaining, help: "BPF filter expression (default: 'port 53').")
     var filter: [String] = []
 
     func validate() throws {
@@ -54,11 +54,11 @@ struct Dns: AsyncParsableCommand {
 
     func run() async throws {
         // The fragment clause keeps non-first IPv4 fragments (which
-        // carry no UDP header) so the defragmenter can reassemble a
+        // carry no port numbers) so the defragmenter can reassemble a
         // fragmented DNS message; non-DNS remnants are ignored after
         // reassembly anyway.
         let expression = filter.isEmpty
-            ? "udp port 53 or (ip[6:2] & 0x1fff != 0)"
+            ? "port 53 or (ip[6:2] & 0x1fff != 0)"
             : filter.joined(separator: " ")
         let interfaceName = interface
         let filePath = read

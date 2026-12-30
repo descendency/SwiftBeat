@@ -143,13 +143,26 @@ struct Ids: AsyncParsableCommand {
                 }
             }
 
+            // Content split across TCP segments, unless no rule needs it.
+            let streams = engine.makeStreamInspector()
+            var streamHandler: (@Sendable (TCPStreamEvent, Date) -> Void)?
+            if engine.stats.streamRules > 0 {
+                streamHandler = { event, date in
+                    for alert in streams.inspect(event, at: date, flowbits: flowbits) {
+                        collector.emit(alert)
+                    }
+                }
+            }
+
             let engineStats: AnalysisEngine.Summary
             if let readPath {
                 let reader = try openFileSource(path: readPath, filter: nil)
-                engineStats = try await analysis.run(defragmented(reader.packets()), bus: bus)
+                engineStats = try await analysis.run(
+                    defragmented(reader.packets()), bus: bus, streamHandler: streamHandler)
             } else {
                 let capture = try openLiveSource(interface: iface ?? "", filter: nil)
-                engineStats = try await analysis.run(defragmented(capture.packets()), bus: bus)
+                engineStats = try await analysis.run(
+                    defragmented(capture.packets()), bus: bus, streamHandler: streamHandler)
                 if let loss = captureLossReport(for: capture) {
                     writeStandardError(loss.summaryText)
                 }
@@ -193,6 +206,7 @@ struct Ids: AsyncParsableCommand {
     private func printLoadStats(_ stats: DetectionEngine.Stats) {
         writeStandardError("""
               packet-path rules  : \(stats.packetRules)
+              stream-path rules  : \(stats.streamRules)
               transaction rules  : \(stats.transactionRules)
               fast-pattern rules : \(stats.fastPatternRules)
               deferred (keyword) : \(stats.deferredForKeyword)

@@ -7,7 +7,7 @@ import SwiftBeatCore
 /// A rule is routed by what it inspects:
 /// - **Packet path** — `tcp`/`udp`/`icmp`/`ip` rules whose content (if
 ///   any) is on the raw payload. Header and payload content are checked
-///   per packet.
+///   per packet, and TCP content also across packets by `StreamInspector`.
 /// - **Transaction path** — `http`/`dns`/`tls` rules, or any rule with
 ///   content on an app-layer buffer (`http.uri`, `dns.query`, …).
 ///   Checked per completed transaction.
@@ -26,6 +26,8 @@ public struct DetectionEngine: Sendable {
         public var totalRules = 0
         public var packetRules = 0
         public var transactionRules = 0
+        /// Packet rules that also match content split across TCP segments.
+        public var streamRules = 0
         public var deferredForKeyword = 0
         public var skippedProtocol = 0
         /// Rules across all buckets that carry a fast pattern (the rest
@@ -39,6 +41,8 @@ public struct DetectionEngine: Sendable {
     private let icmpIndex: PrefilterIndex
     private let ipIndex: PrefilterIndex
     private let transactionIndex: PrefilterIndex
+    /// The `tcp` and `ip` rules that apply to a byte stream.
+    let streamIndex: PrefilterIndex
     /// The loaded `dataset`/`datarep` files referenced by the rules.
     private let datasets: DatasetStore
     public let stats: Stats
@@ -63,6 +67,7 @@ public struct DetectionEngine: Sendable {
         var icmp: [Rule] = [], icmpPCRE: [[CompiledPCRE]] = []
         var ip: [Rule] = [], ipPCRE: [[CompiledPCRE]] = []
         var transaction: [Rule] = [], transactionPCRE: [[CompiledPCRE]] = []
+        var stream: [Rule] = [], streamPCRE: [[CompiledPCRE]] = []
         var stats = Stats()
         stats.totalRules = rules.count
 
@@ -109,6 +114,11 @@ public struct DetectionEngine: Sendable {
                     stats.transactionRules += 1
                 } else {
                     stats.packetRules += 1
+                    if rule.appliesToStream {
+                        stream.append(rule)
+                        streamPCRE.append(compiled)
+                        stats.streamRules += 1
+                    }
                     switch rule.header.proto {
                     case .tcp: tcp.append(rule); tcpPCRE.append(compiled)
                     case .udp: udp.append(rule); udpPCRE.append(compiled)
@@ -136,6 +146,7 @@ public struct DetectionEngine: Sendable {
         self.icmpIndex = icmpIndex
         self.ipIndex = ipIndex
         self.transactionIndex = transactionIndex
+        self.streamIndex = PrefilterIndex(rules: stream, compiledPCREs: streamPCRE)
         self.stats = stats
     }
 
@@ -185,6 +196,40 @@ public struct DetectionEngine: Sendable {
             if rule.flowbitNoAlert { continue }
             alerts.append(makeAlert(rule, packet))
         }
+    }
+
+    // MARK: Stream path
+
+    /// Matches content that is split across TCP segments, for one capture.
+    public func makeStreamInspector() -> StreamInspector { StreamInspector(engine: self) }
+
+    enum StreamOutcome {
+        case report(Alert)
+        /// Matched, but the rule asked for no alert.
+        case silent
+    }
+
+    /// Whether the content of a stream rule is in `bytes`. A rule that counts
+    /// from the start of the stream needs bytes that begin there.
+    func streamRule(_ index: Int, matches bytes: [UInt8], startsStream: Bool) -> Bool {
+        let rule = streamIndex.rules[index]
+        guard startsStream || !rule.isAnchoredToStart else { return false }
+        let provider: (BufferKind) -> [UInt8]? = { $0 == .payload ? bytes : nil }
+        return ContentEvaluator.matches(rule.contentMatches, buffer: provider)
+            && pcreMatches(streamIndex.compiledPCREs[index], buffer: provider)
+    }
+
+    /// Checks everything except content, and applies the rule's flowbits.
+    func streamAlert(
+        _ index: Int, _ packet: PacketInspection, flowbits: FlowbitStore?
+    ) -> StreamOutcome? {
+        let rule = streamIndex.rules[index]
+        guard let orientation = matcher.match(rule.header, packet) else { return nil }
+        if let flow = rule.flowSpec, !flowMatchesPacket(flow, orientation) { return nil }
+        let key = flowbits.map { _ in FlowKey(packet: packet) }
+        guard flowbitGatePasses(rule, key: key, store: flowbits) else { return nil }
+        applyFlowbits(rule, key: key, store: flowbits)
+        return rule.flowbitNoAlert ? .silent : .report(makeAlert(rule, packet))
     }
 
     // MARK: Flowbits (cross-rule state)
