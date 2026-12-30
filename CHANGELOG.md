@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-30
+
 ### Added
 - `ids` finds rule content that is split across TCP segments. `StreamInspector`
   matches `tcp` and `ip` content rules against the reassembled stream, keeping
