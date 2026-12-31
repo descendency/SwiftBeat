@@ -1,9 +1,11 @@
 import Foundation
+import SwiftBeatZeek
 
 /// A named, self-describing event: what happened, when, and a dynamic
 /// record of fields addressed by name. This is the surface policies (and
 /// later, scripts) subscribe to — `http_request`, `dns_request`,
-/// `ssl_established`, `connection_state_remove` — rather than the coarse
+/// `ssl_established`, `smb_request`, `login_attempt`,
+/// `connection_state_remove` — rather than the coarse
 /// three-case bus event.
 public struct PolicyEvent: Sendable, Equatable {
     public let name: String
@@ -56,8 +58,12 @@ extension PolicyEvent {
             case "dns": events.append(dnsRequest(transaction, ts: ts))
             case "tls": events.append(sslEstablished(transaction, ts: ts))
             case "ssh": events.append(sshEstablished(transaction, ts: ts))
-            default: break
+            default:
+                if let log = ProtocolLog(transactionType: transaction.type) {
+                    events.append(request(transaction, log: log, ts: ts))
+                }
             }
+            if let login = loginAttempt(transaction, ts: ts) { events.append(login) }
             // A transaction that carried a file also raises a file_hash
             // event, so a policy can flag a downloaded hash or MIME type.
             for file in transaction.files {
@@ -75,7 +81,114 @@ extension PolicyEvent {
             "id.orig_p": .port(client.port),
             "id.resp_h": .address(server.address),
             "id.resp_p": .port(server.port),
+            "local_orig": .bool(isLocal(client.address)),
+            "local_resp": .bool(isLocal(server.address)),
         ]
+    }
+
+    /// Whether an address belongs to a private or link-local network.
+    static func isLocal(_ address: String) -> Bool {
+        if let value = PacketInspection.parseIPv4(address) {
+            return value >> 24 == 10 || value >> 24 == 127  // 10/8 and 127/8
+                || value >> 20 == 0xAC1 || value >> 16 == 0xC0A8  // 172.16/12 and 192.168/16
+                || value >> 16 == 0xA9FE || value >> 22 == 0x191  // 169.254/16 and 100.64/10
+        }
+        guard let end = address.firstIndex(of: ":"), let group = UInt16(address[..<end], radix: 16)
+        else { return address == "::1" }
+        return group >> 9 == 0x7E || group >> 6 == 0x3FA  // fc00::/7 and fe80::/10
+    }
+
+    /// A command of a protocol whose log has one line for each, such as
+    /// `smtp_request` or `kerberos_request`. The fields are the log's columns.
+    private static func request(_ event: TransactionEvent, log: ProtocolLog, ts: Double) -> PolicyEvent {
+        var fields = endpointFields(client: event.client, server: event.server)
+        fields["uid"] = event.uid.map(PolicyValue.string) ?? .unset
+        fields["request"] = event.query.map(PolicyValue.string) ?? .unset
+        fields["response"] = event.response.map(PolicyValue.string) ?? .unset
+        fields["outcome"] = .string(event.status.rawValue)
+        for (name, field) in log.fields {
+            fields[name] = event.inspectionText(field).map(PolicyValue.string) ?? .unset
+        }
+        if log == .ldap {
+            // "success (200 entries)"
+            fields["entries"] = event.response?.split(separator: "(").last
+                .flatMap { $0.hasSuffix(" entries)") ? Int($0.dropLast(9)) : nil }
+                .map(PolicyValue.count) ?? .unset
+        }
+        return PolicyEvent(name: "\(log.rawValue)_request", ts: ts, fields: fields)
+    }
+
+    /// A login that the server accepted or refused. Steps in between, and
+    /// protocols that encrypt their logins, such as SSH, raise nothing.
+    private static func loginAttempt(_ event: TransactionEvent, ts: Double) -> PolicyEvent? {
+        guard event.status == .ok || event.status == .error else { return nil }
+        let isOK = event.status == .ok
+        let words = (event.query ?? "").split(separator: " ", maxSplits: 2).map(String.init)
+        var user: String?
+        let success: Bool
+        switch event.type {
+        case "http", "http2":
+            guard let credentials = authorization(event) else { return nil }
+            (user, success) = (credentials.user, event.inspectionText(.httpStatus) != "401")
+        case "ftp":
+            guard words.first == "PASS" else { return nil }
+            (user, success) = (event.inspectionText(.ftpUser), isOK)
+        case "smtp":
+            guard words.first == "AUTH" else { return nil }
+            success = isOK
+        case "imap":
+            guard let verb = words.first, ["LOGIN", "AUTHENTICATE"].contains(verb) else { return nil }
+            success = isOK
+            if verb == "LOGIN", words.count > 1 { user = words[1] }
+        case "pop3":
+            guard let verb = words.first, ["PASS", "APOP", "AUTH"].contains(verb) else { return nil }
+            success = isOK
+            if verb == "APOP", words.count > 1 { user = words[1] }
+        case "redis":
+            guard words.first == "AUTH" else { return nil }
+            success = isOK
+        case "ldap":
+            guard event.inspectionText(.ldapOperation) == "BIND",
+                let code = event.inspectionText(.ldapResultCode), ["0", "49"].contains(code)
+            else { return nil }
+            (user, success) = (event.inspectionText(.ldapBindDN), code == "0")
+        case "smb":
+            // 0xc0000016 asks for the next step.
+            guard event.inspectionText(.smbCommand) == "SESSION_SETUP",
+                let status = event.inspectionText(.smbStatus), status != "0xc0000016"
+            else { return nil }
+            (user, success) = (event.inspectionText(.ntlmUser), isOK)
+        case "krb5":
+            // Error 24 is a wrong password. The others are about something else.
+            guard words.first == "AS-REQ", isOK || event.inspectionText(.krbErrorCode) == "24"
+            else { return nil }
+            (user, success) = (event.inspectionText(.krbClient), isOK)
+        default:
+            return nil
+        }
+        var fields = endpointFields(client: event.client, server: event.server)
+        fields["uid"] = event.uid.map(PolicyValue.string) ?? .unset
+        fields["protocol"] = .string(event.type)
+        fields["user"] = user.map(PolicyValue.string) ?? .unset
+        fields["success"] = .bool(success)
+        return PolicyEvent(name: "login_attempt", ts: ts, fields: fields)
+    }
+
+    private struct Credentials { let user: String? }
+
+    /// The credentials of an HTTP request, with the name if they show it.
+    private static func authorization(_ event: TransactionEvent) -> Credentials? {
+        guard let header = event.inspectionText(.httpHeader) else { return nil }
+        let name = "authorization:"
+        guard let line = header.split(whereSeparator: \.isNewline)
+            .first(where: { $0.prefix(name.count).lowercased() == name })
+        else { return nil }
+        let parts = line.dropFirst(name.count).split(separator: " ")
+        guard parts.count == 2, parts[0].lowercased() == "basic",
+            let decoded = Data(base64Encoded: String(parts[1])),
+            let colon = decoded.firstIndex(of: UInt8(ascii: ":"))
+        else { return Credentials(user: nil) }
+        return Credentials(user: String(decoding: decoded[..<colon], as: UTF8.self))
     }
 
     private static func connectionStateRemove(_ record: ConnectionRecord) -> PolicyEvent {
@@ -85,11 +198,16 @@ extension PolicyEvent {
             "id.orig_p": .port(record.originatorPort),
             "id.resp_h": .address(record.responderAddress),
             "id.resp_p": .port(record.responderPort),
+            "local_orig": .bool(isLocal(record.originatorAddress)),
+            "local_resp": .bool(isLocal(record.responderAddress)),
             "proto": .string(record.proto),
             "service": record.service.map(PolicyValue.string) ?? .unset,
             "duration": .interval(record.duration),
             "orig_bytes": .count(record.originatorBytes),
             "resp_bytes": .count(record.responderBytes),
+            "orig_pkts": .count(record.originatorPackets),
+            "resp_pkts": .count(record.responderPackets),
+            "missed_bytes": .count(record.missedBytes),
             "conn_state": .string(record.connectionState),
             "history": .string(record.history),
         ])
@@ -112,6 +230,12 @@ extension PolicyEvent {
         fields["proto"] = .string(event.transport)
         let query = event.inspectionText(.dnsQuery) ?? event.query
         fields["query"] = query.map(PolicyValue.string) ?? .unset
+        fields["query_length"] = query.map { .count($0.utf8.count) } ?? .unset
+        // Not the registered domain, which only a list of public suffixes can
+        // tell: a name below "co.uk" has the parent "co.uk".
+        fields["query_parent"] = query.map {
+            .string($0.split(separator: ".").suffix(2).joined(separator: ".").lowercased())
+        } ?? .unset
         fields["qtype"] = DNSFields.queryType(fromQuerySummary: event.query).map(PolicyValue.string) ?? .unset
         fields["rcode"] = DNSFields.responseCode(fromResponseSummary: event.response).map(PolicyValue.string) ?? .unset
         fields["answers"] = DNSFields.answerCount(fromResponseSummary: event.response).map(PolicyValue.count) ?? .unset

@@ -1,0 +1,172 @@
+import Foundation
+import SwiftFlowCore
+import SwiftBeatZeek
+import Testing
+@testable import SwiftBeatCapture
+@testable import SwiftBeatCore
+
+/// The logs and policy events of mail, FTP, SMB, Kerberos, LDAP and databases.
+@Suite("Command logs")
+struct CommandLogTests {
+    private func transaction(
+        _ type: String, _ query: String?, _ response: String? = nil, _ status: Transaction.Status = .ok,
+        _ buffers: [TransactionField: String] = [:]
+    ) -> Transaction {
+        var transaction = Transaction(
+            type: type, transport: .tcp,
+            client: FlowEndpoint(address: IPAddress("10.0.0.2")!, port: 4000),
+            server: FlowEndpoint(address: IPAddress("10.0.0.9")!, port: 9),
+            start: .zero, latency: .milliseconds(250), status: status,
+            query: query, response: response, bytesOut: 1, bytesIn: 1)
+        transaction.uid = "C1"
+        transaction.buffers = buffers.mapValues { Array($0.utf8) }
+        return transaction
+    }
+    private func transaction(
+        _ type: String, _ query: String, _ response: String = "", _ buffers: [TransactionField: String]
+    ) -> Transaction { transaction(type, query, response, .ok, buffers) }
+    private let time = CaptureTime(wallClock: Date(timeIntervalSince1970: 1000), offset: .zero)
+
+    @Test("Every line has as many columns as its header", arguments: ProtocolLog.allCases)
+    func columns(_ log: ProtocolLog) throws {
+        let type = [ProtocolLog.kerberos: "krb5", .postgresql: "pgsql"][log] ?? log.rawValue
+        let values = Dictionary(uniqueKeysWithValues: log.fields.map { ($0.field, "\($0.name)\tx") })
+        let line = try #require(
+            ZeekEventRenderer().lines(for: .transaction(transaction(type, "a\nb", nil, .unanswered, values), time)).first)
+        #expect(line.log == log.rawValue)
+        let columns = line.line.split(separator: "\t", omittingEmptySubsequences: false)
+        let header = try #require(ZeekEventRenderer.header(for: log.rawValue)).split(separator: "\t")
+        #expect(columns.count == header.count)
+        #expect(columns[6...9] == ["0.250000", "a\\x0ab", "-", "unanswered"])
+        #expect(columns.dropFirst(10).elementsEqual(log.fields.map { "\($0.name)\\x09x" }))
+    }
+
+    @Test("JSON lines use the column names, and leave out what is not set")
+    func json() throws {
+        let login = transaction("ftp", "PASV", "227 ok", [.ftpUser: "ann", .ftpDataEndpoint: "2001:db8::1:5000"])
+        let line = try #require(
+            ZeekEventRenderer().jsonLines(for: .transaction(login, time), encoder: JSONEncoder()).first)
+        let object = try #require(
+            JSONSerialization.jsonObject(with: Data(line.line.utf8)) as? [String: Any])
+        #expect(object["user"] as? String == "ann")
+        #expect(object["id.resp_h"] as? String == "10.0.0.9")
+        #expect(object["data_channel"] as? String == "[2001:db8::1]:5000")
+        #expect(object["duration"] as? Double == 0.25)
+        #expect(object["arg"] == nil)
+    }
+
+    @Test("LogSet writes and counts a command log")
+    func logSet() throws {
+        let directory = NSTemporaryDirectory() + "sblogs-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let logs = LogSet(directory: directory, format: .tsv)
+        logs.handle(.transaction(transaction("krb5", "AS-REQ", "AS-REP", [.krbClient: "ann"]), time))
+        logs.close()
+        #expect(logs.totals.protocols == ["kerberos": 1])
+        let text = try String(contentsOfFile: directory + "/kerberos.log", encoding: .utf8)
+        #expect(text.split(separator: "\n").count == 2)
+    }
+
+    private func events(_ transaction: Transaction) -> [PolicyEvent] {
+        PolicyEvent.from(.transaction(TransactionEvent(transaction: transaction), Date()))
+    }
+
+    @Test("A command raises an event with the fields of its log")
+    func requestEvent() throws {
+        let event = try #require(
+            events(transaction("krb5", "TGS-REQ ann", "TGS-REP", [.krbCipher: "23"])).first)
+        #expect(event.name == "kerberos_request")
+        #expect(event.string("cipher") == "23")
+        #expect(event.string("outcome") == "ok")
+        #expect(!event.isSet("error_code"))
+    }
+
+    @Test("Logins of every protocol raise the same event")
+    func logins() {
+        func check(_ transaction: Transaction, _ user: String?, _ success: Bool?, line: Int = #line) {
+            let login = events(transaction).first { $0.name == "login_attempt" }
+            #expect(login?["success"]?.boolValue == success, "line \(line)")
+            #expect(login?.string("user") == user, "line \(line)")
+        }
+        let basic = "Host: x\r\nauthorization: Basic " + Data("ann:secret".utf8).base64EncodedString() + "\r\n"
+        check(transaction("http", "GET /", "401", .error, [.httpHeader: basic, .httpStatus: "401"]), "ann", false)
+        check(transaction("http", "GET /", "404", .error, [.httpHeader: basic, .httpStatus: "404"]), "ann", true)
+        check(transaction("http", "GET /", "200", [.httpHeader: "Authorization: Bearer x", .httpStatus: "200"]), nil, true)
+        check(transaction("http", "GET /", "401", .error, [.httpHeader: "Host: x", .httpStatus: "401"]), nil, nil)
+        check(transaction("ftp", "USER ann", "331 Password", [.ftpUser: "ann"]), nil, nil)
+        check(transaction("ftp", "PASS ***", "530 No", .error, [.ftpUser: "ann"]), "ann", false)
+        check(transaction("smtp", "AUTH LOGIN", "535 No", .error), nil, false)
+        check(transaction("smtp", "QUIT", "221 Bye"), nil, nil)
+        check(transaction("imap", "LOGIN ann ***", "NO", .error), "ann", false)
+        check(transaction("imap", "SELECT INBOX", "OK"), nil, nil)
+        check(transaction("pop3", "APOP ann ***", "+OK"), "ann", true)
+        check(transaction("pop3", "PASS ***", nil, .unanswered), nil, nil)
+        check(transaction("redis", "AUTH ***", "WRONGPASS", .error), nil, false)
+        check(transaction("ldap", "BIND cn=ann", "error(49)", .error,
+            [.ldapOperation: "BIND", .ldapResultCode: "49", .ldapBindDN: "cn=ann"]), "cn=ann", false)
+        check(transaction("ldap", "BIND SASL", "saslBindInProgress",
+            [.ldapOperation: "BIND", .ldapResultCode: "14"]), nil, nil)
+        check(transaction("smb", "SESSION_SETUP", "ERR", .error,
+            [.smbCommand: "SESSION_SETUP", .smbStatus: "0xc000006d", .ntlmUser: "ann"]), "ann", false)
+        check(transaction("smb", "SESSION_SETUP", "OK",
+            [.smbCommand: "SESSION_SETUP", .smbStatus: "0xc0000016"]), nil, nil)
+        check(transaction("krb5", "AS-REQ ann", "KRB-ERROR(24)", .error,
+            [.krbErrorCode: "24", .krbClient: "ann"]), "ann", false)
+        // The server only asks for a proof here.
+        check(transaction("krb5", "AS-REQ ann", "KRB-ERROR(25)", .error,
+            [.krbErrorCode: "25", .krbClient: "ann"]), nil, nil)
+    }
+
+    @Test("Private and link-local addresses are local")
+    func local() {
+        for address in ["10.1.2.3", "127.0.0.1", "172.16.0.1", "172.31.255.1", "192.168.1.1", "169.254.1.1",
+            "100.64.0.1", "100.127.0.1", "fd00::1", "fc00::1", "fe80::1", "::1"] {
+            #expect(PolicyEvent.isLocal(address), "\(address)")
+        }
+        for address in ["11.0.0.1", "172.15.0.1", "172.32.0.1", "192.169.0.1", "169.253.1.1", "100.63.0.1",
+            "100.128.0.1", "8.8.8.8", "2001:db8::1", "ff02::1", "::ffff:a00:1", ""] {
+            #expect(!PolicyEvent.isLocal(address), "\(address)")
+        }
+    }
+
+    @Test("A lookup shows its length and the parent of its name")
+    func lookupFields() throws {
+        let event = try #require(events(transaction("dns", "TXT A.b.Example.ORG", "", [.dnsQuery: "A.b.Example.ORG"])).first)
+        #expect(event.string("query_parent") == "example.org")
+        #expect(event.int("query_length") == 15)
+    }
+
+    @Test("Mail in a capture reaches its log, and conn.log names it on any port")
+    func capture() async throws {
+        let ack = PcapFixture.TCPFlags(ack: true)
+        var frames: [[UInt8]] = []
+        var next: [Bool: UInt32] = [true: 1000, false: 5000]
+        func send(_ client: Bool, _ text: String = "", _ flags: PcapFixture.TCPFlags? = nil) {
+            frames.append(PcapFixture.tcpFrame(
+                fromClient: client, seq: next[client]!, ack: next[!client]!, flags: flags ?? ack,
+                payload: Array(text.utf8), serverPort: 2525))
+            next[client]! += UInt32(text.utf8.count) + (flags == nil ? 0 : 1)
+        }
+        send(true, "", .init(syn: true))
+        send(false, "", .init(syn: true, ack: true))
+        send(false, "220 mail.example.test ESMTP\r\n")
+        send(true, "EHLO a.test\r\n")
+        send(false, "250 mail.example.test\r\n")
+        send(true, "MAIL FROM:<ann@example.test>\r\n")
+        send(false, "250 Ok\r\n")
+        let directory = NSTemporaryDirectory() + "sblogs-\(UUID().uuidString)"
+        let url = try PcapFixture.write(frames: frames)
+        defer {
+            try? FileManager.default.removeItem(atPath: directory)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let logs = LogSet(directory: directory, format: .json)
+        _ = try await AnalysisEngine().run(openFileSource(path: url.path, filter: nil).packets(), logs: logs)
+        logs.close()
+        #expect(logs.totals.protocols == ["smtp": 2])
+        let mail = try String(contentsOfFile: directory + "/smtp.log", encoding: .utf8)
+        #expect(mail.contains(#""mailfrom":"ann@example.test""#))
+        let connections = try String(contentsOfFile: directory + "/conn.log", encoding: .utf8)
+        #expect(connections.contains(#""service":"smtp""#))
+    }
+}

@@ -46,6 +46,23 @@ public struct PolicyProgram: Sendable {
             assign(target, value, event, &state)
         case .count(let target):
             increment(target, event, &state)
+        case .window(let measure, let name, let keyExpr, let seconds):
+            let key = render(evalValue(keyExpr, event, state))
+            switch measure {
+            case .events:
+                state.observe(name, key: key, at: event.ts, within: seconds)
+            case .distinct(let valueExpr):
+                // A missing value is not one more value.
+                let value = evalValue(valueExpr, event, state)
+                guard !value.isUnset else { return }
+                state.observe(name, key: key, at: event.ts, value: render(value), within: seconds)
+            case .total(let valueExpr):
+                guard let amount = evalValue(valueExpr, event, state).intValue else { return }
+                state.observe(name, key: key, at: event.ts, amount: amount, within: seconds)
+            }
+        case .pace(let name, let keyExpr, let seconds):
+            state.pace(
+                name, key: render(evalValue(keyExpr, event, state)), at: event.ts, over: Double(seconds))
         case .notice(let noteExpr, let messageExpr):
             let note = render(evalValue(noteExpr, event, state))
             let message = render(evalValue(messageExpr, event, state))
@@ -100,6 +117,9 @@ public struct PolicyProgram: Sendable {
         case .state(let ref): readState(ref, event, state)
         case .stringLiteral(let value): .string(value)
         case .numberLiteral(let value): .count(value)
+        // A separator that no value has, so that the keys "a, bc" and "ab, c" differ.
+        case .joined(let parts):
+            .string(parts.map { render(evalValue($0, event, state)) }.joined(separator: "\u{1F}"))
         case .not, .logical, .comparison, .contains: .bool(evalBool(expr, event, state))
         }
     }
@@ -110,6 +130,7 @@ public struct PolicyProgram: Sendable {
         case .state(let ref): readState(ref, event, state).isTruthy
         case .stringLiteral(let value): !value.isEmpty
         case .numberLiteral(let value): value != 0
+        case .joined(let parts): parts.contains { evalBool($0, event, state) }
         case .not(let inner): !evalBool(inner, event, state)
         case .logical(.and, let left, let right): evalBool(left, event, state) && evalBool(right, event, state)
         case .logical(.or, let left, let right): evalBool(left, event, state) || evalBool(right, event, state)

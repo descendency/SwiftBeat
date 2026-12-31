@@ -11,7 +11,7 @@ public enum LogFormat: String, Sendable, CaseIterable {
 
 /// The Zeek-style logging framework. Subscribe `handle(_:)` to the
 /// analysis bus and it writes one typed log per protocol — `conn.log`,
-/// `http.log`, `dns.log`, `ssl.log`, `x509.log` — into a directory. Every line
+/// `http.log`, `dns.log`, `ssl.log`, `smtp.log` and so on — into a directory. Every line
 /// carries the connection UID, so a request in `http.log` links back to
 /// its `conn.log` record. TSV with a header by default, or JSON lines.
 ///
@@ -29,6 +29,8 @@ public final class LogSet: @unchecked Sendable {
         public var files = 0
         public var quic = 0
         public var eve = 0
+        /// Lines of the command logs, such as `smtp`, by log name.
+        public var protocols: [String: Int] = [:]
         public init() {}
     }
 
@@ -52,6 +54,7 @@ public final class LogSet: @unchecked Sendable {
         }
         let wantsHeader = format == .tsv
         let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files"]
+            + ProtocolLog.allCases.map(\.rawValue)
         writers = Dictionary(uniqueKeysWithValues: names.map { name in
             let header = wantsHeader ? ZeekEventRenderer.header(for: name) : nil
             return (name, LogFileWriter(path: path(name), header: header))
@@ -80,7 +83,7 @@ public final class LogSet: @unchecked Sendable {
             case "quic": counts.quic += 1
             case "weird": counts.weird += 1
             case "files": counts.files += 1
-            default: break
+            default: counts.protocols[line.log, default: 0] += 1
             }
         }
         if let eveWriter, let lines = try? eve.jsonLines(for: event) {

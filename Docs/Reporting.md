@@ -7,7 +7,7 @@ and its own decisions to Zeek and Suricata records.
 ## Library consumers
 
 Add the SwiftBeat package and select only the products you need. Both
-renderers depend directly on SwiftFlowCore 0.15.x. They work without
+renderers depend directly on SwiftFlowCore 0.16.x. They work without
 SwiftBeatDetect, the CLI, or libpcap. Use the same SwiftFlow version for
 your event producer and your renderer.
 
@@ -53,6 +53,10 @@ events alongside the logs.
 - files.log adds is_orig after source. Uploads and downloads have separate
   rows. HTTP transactions can generate two file_hash policy events.
 - QUIC has its own log. DTLS uses the SSL and X.509 logs.
+- smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql and redis have
+  a log with one line for each command: the shared columns, then `duration`,
+  `request`, `response`, `outcome` and the fields of the protocol. They do not
+  have the layout of Zeek's logs with these names. EVE has no records for them.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.
@@ -75,6 +79,7 @@ delivery against a capture. A new analyzer does not automatically get a log.
 | 0.38.x | 0.12.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.39.x | 0.13.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.40.x | 0.15.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.41.x | 0.16.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 
 SwiftFlow 0.11.x deprecated its own renderer products. If you use those
 products, update the package requirements and imports together. Applications

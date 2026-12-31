@@ -4,7 +4,7 @@ import SwiftFlowCore
 /// One rendered Zeek log line and the log it belongs to.
 public struct ZeekLine: Sendable, Equatable {
     /// The log name: `"conn"`, `"http"`, `"dns"`, `"ssl"`, `"x509"`,
-    /// `"ssh"`, `"files"`, or `"weird"`.
+    /// `"ssh"`, `"files"`, `"weird"`, or the name of a ``ProtocolLog``.
     public let log: String
     public let line: String
 
@@ -39,7 +39,7 @@ public struct ZeekEventRenderer: Sendable {
         case "quic": QUICLogRecord.logHeader
         case "files": FilesLogRecord.logHeader
         case "weird": WeirdLogRecord.logHeader
-        default: nil
+        default: ProtocolLog(rawValue: log)?.header
         }
     }
 
@@ -85,6 +85,9 @@ public struct ZeekEventRenderer: Sendable {
             if let record = QUICLogRecord(transaction: transaction, time: time) {
                 lines.append(ZeekLine(log: "quic", line: try encode(record)))
             }
+            if let record = ProtocolLogRecord(transaction: transaction, time: time) {
+                lines.append(ZeekLine(log: record.log.rawValue, line: try encode(record)))
+            }
             for record in X509LogRecord.records(transaction: transaction, time: time) {
                 lines.append(ZeekLine(log: "x509", line: try encode(record)))
             }
@@ -106,6 +109,7 @@ extension DNSLogRecord: ZeekRecord {}
 extension SSLLogRecord: ZeekRecord {}
 extension SSHLogRecord: ZeekRecord {}
 extension QUICLogRecord: ZeekRecord {}
+extension ProtocolLogRecord: ZeekRecord {}
 extension X509LogRecord: ZeekRecord {}
 extension FilesLogRecord: ZeekRecord {}
 extension WeirdLogRecord: ZeekRecord {}

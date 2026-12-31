@@ -4,7 +4,7 @@ enum PolicyToken: Equatable, Sendable {
     case event, ifKeyword, elseKeyword, notice, contains, setKeyword, countKeyword
     case identifier(String), string(String), number(Int)
     case lbrace, rbrace, lparen, rparen, lbracket, rbracket, semicolon
-    case at, assign
+    case at, assign, comma
     case eq, neq, lt, gt, le, ge, and, or, not
     case eof
 }
@@ -107,6 +107,7 @@ enum PolicyLexer {
             case ")": tokens.append(PolicyTokenInfo(token: .rparen, line: line))
             case "[": tokens.append(PolicyTokenInfo(token: .lbracket, line: line))
             case "]": tokens.append(PolicyTokenInfo(token: .rbracket, line: line))
+            case ",": tokens.append(PolicyTokenInfo(token: .comma, line: line))
             case ";": tokens.append(PolicyTokenInfo(token: .semicolon, line: line))
             case "@": tokens.append(PolicyTokenInfo(token: .at, line: line))
             case "=": tokens.append(PolicyTokenInfo(token: .assign, line: line))

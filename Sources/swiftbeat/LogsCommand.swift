@@ -5,11 +5,14 @@ import SwiftBeatCore
 
 struct Logs: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Write Zeek-style typed logs (conn/http/dns/ssl/x509/ssh/quic/files/weird) from a capture.",
+        abstract: "Write Zeek-style typed logs (conn, http, dns, ssl, smtp, smb, ...) from a capture.",
         discussion: """
             Runs one connection-aware pass and writes a typed log per
             protocol into --log-dir: conn.log, http.log, dns.log, ssl.log,
-            x509.log, ssh.log, files.log, and weird.log. Every line carries
+            x509.log, ssh.log, quic.log, files.log, and weird.log, and one
+            line per command in smtp.log, imap.log, pop3.log, ftp.log,
+            smb.log, kerberos.log, ldap.log, mysql.log, postgresql.log, and
+            redis.log. Passwords are left out. Every line carries
             the connection UID, so a request in http.log links back to its
             conn.log record. TSV with a header by default, or JSON lines
             with --json. A protocol with no traffic leaves no file.
@@ -80,9 +83,11 @@ struct Logs: AsyncParsableCommand {
         defer { sigintSource.cancel() }
 
         let counts = try await captureTask.value
+        let protocols = counts.protocols.sorted { $0.key < $1.key }
+            .map { ", \($0.value) \($0.key)" }.joined()
         var summary = "Wrote \(counts.conn) conn, \(counts.http) http, "
             + "\(counts.dns) dns, \(counts.ssl) ssl, \(counts.x509) x509, "
-            + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird records to \(directory)."
+            + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird\(protocols) records to \(directory)."
         if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
         writeStandardError(summary)
     }

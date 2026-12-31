@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SwiftBeatDetect
 
@@ -59,5 +60,20 @@ struct RuleSetTests {
         #expect(unsupported["pcre"] == nil)
         #expect(unsupported["content"] == nil)
         #expect(unsupported["http.uri"] == nil)
+    }
+}
+
+@Suite("Shipped rules")
+struct ShippedRuleTests {
+    @Test("Every rule in this repository is used", arguments: ["sample.rules", "detect.rules"])
+    func shippedRules(_ name: String) throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("rules")
+        let set = try RuleSet.load(paths: [folder.appendingPathComponent(name).path])
+        #expect(set.errors.isEmpty)
+        let stats = DetectionEngine(rules: set.rules, variables: .standard).stats
+        #expect(stats.deferredForKeyword == 0)
+        #expect(stats.skippedProtocol == 0)
+        #expect(stats.packetRules + stats.transactionRules == set.rules.count)
     }
 }
