@@ -6,9 +6,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-31
+
 ### Added
 - `missed_bytes` in `conn.log`, after `conn_state`, counts TCP bytes that were sent but
-  are not in the capture. It adds a column to the TSV form.
+  are not in the capture. The TSV form gets one more column, so scripts that read
+  columns by position must be adjusted.
 
 ### Changed
 - Use SwiftFlow 0.15.x. A TLS handshake whose certificate the client rejects and

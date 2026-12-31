@@ -74,6 +74,7 @@ delivery against a capture. A new analyzer does not automatically get a log.
 | 0.37.x | 0.10.x | 0.6.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.38.x | 0.12.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.39.x | 0.13.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.40.x | 0.15.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 
 SwiftFlow 0.11.x deprecated its own renderer products. If you use those
 products, update the package requirements and imports together. Applications
