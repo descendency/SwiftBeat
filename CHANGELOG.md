@@ -6,12 +6,18 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `missed_bytes` in `conn.log`, after `conn_state`, counts TCP bytes that were sent but
+  are not in the capture. It adds a column to the TSV form.
+
 ### Changed
 - Use SwiftFlow 0.14.x. A TLS handshake whose certificate the client rejects and
   a QUIC handshake that the server refuses are now errors, and an SSH host key
   that arrives in its own packet is reported.
 
 ### Fixed
+- `orig_bytes` and `resp_bytes` in `conn.log` counted a retransmitted TCP byte more
+  than once. They now follow the sequence numbers, as in Zeek.
 - Clear-text HTTP/2 on an HTTP port such as 8080 was logged as one HTTP/1.1
   request `PRI *`. Its requests now appear in `http.log` and EVE, and reach
   rules, policies and intel matching. `conn.log` names the service `http2`.

@@ -27,6 +27,8 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
     public var originatorBytes: Int
     public var responderBytes: Int
     public var connectionState: String
+    /// Payload bytes that were sent but are not in the capture.
+    public var missedBytes: Int
     public var history: String
     public var originatorPackets: Int
     public var originatorIPBytes: Int
@@ -44,6 +46,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         case originatorBytes = "orig_bytes"
         case responderBytes = "resp_bytes"
         case connectionState = "conn_state"
+        case missedBytes = "missed_bytes"
         case history
         case originatorPackets = "orig_pkts"
         case originatorIPBytes = "orig_ip_bytes"
@@ -55,7 +58,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
         "proto", "service", "duration", "orig_bytes", "resp_bytes",
-        "conn_state", "history", "orig_pkts", "orig_ip_bytes",
+        "conn_state", "missed_bytes", "history", "orig_pkts", "orig_ip_bytes",
         "resp_pkts", "resp_ip_bytes", "community_id",
     ].joined(separator: "\t")
 
@@ -70,6 +73,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         line.add(originatorBytes)
         line.add(responderBytes)
         line.add(verbatim: connectionState)
+        line.add(missedBytes)
         line.add(verbatim: history.isEmpty ? "-" : history)
         line.add(originatorPackets)
         line.add(originatorIPBytes)
@@ -88,7 +92,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         connectionState: String, history: String,
         originatorPackets: Int, originatorIPBytes: Int,
         responderPackets: Int, responderIPBytes: Int,
-        communityID: String? = nil
+        communityID: String? = nil, missedBytes: Int = 0
     ) {
         self.ts = ts
         self.uid = uid
@@ -99,6 +103,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         self.proto = proto
         self.service = service
         self.duration = duration
+        self.missedBytes = missedBytes
         self.originatorBytes = originatorBytes
         self.responderBytes = responderBytes
         self.connectionState = connectionState
@@ -120,8 +125,10 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         proto = zeekName(flow.transport)
         service = flow.service
         duration = flow.duration
-        originatorBytes = flow.originatorBytes
-        responderBytes = flow.responderBytes
+        // Zeek takes TCP sizes from the sequence numbers.
+        originatorBytes = flow.originatorStreamBytes ?? flow.originatorBytes
+        responderBytes = flow.responderStreamBytes ?? flow.responderBytes
+        missedBytes = flow.missedBytes ?? 0
         connectionState = flow.state.rawValue
         history = flow.history
         originatorPackets = flow.originatorPackets

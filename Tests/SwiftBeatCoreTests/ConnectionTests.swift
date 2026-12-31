@@ -43,7 +43,7 @@ struct ConnectionRecordTests {
         let columns = sample().logLine.split(separator: "\t", omittingEmptySubsequences: false)
         let headers = ConnectionRecord.logHeader.split(separator: "\t", omittingEmptySubsequences: false)
         #expect(columns.count == headers.count)
-        #expect(columns.count == 18)   // + community_id (Phase 32)
+        #expect(columns.count == 19)   // + community_id (Phase 32)
         #expect(String(columns[1]) == "CabcABC0123456789")   // uid
         #expect(String(columns[11]) == "SF")                  // conn_state
     }
