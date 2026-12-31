@@ -61,7 +61,25 @@ struct ZeekRendererTests {
         let columns = record.logLine.split(separator: "\t", omittingEmptySubsequences: false)
         let headers = ConnLogRecord.logHeader.split(separator: "\t", omittingEmptySubsequences: false)
         #expect(columns.count == headers.count)
-        #expect(columns.count == 18)
+        #expect(columns.count == 19)
+    }
+
+    @Test("conn.log counts a repeated TCP byte once and names missing ones")
+    func connRecordAfterLoss() {
+        let flow = SwiftFlowCore.Flow(
+            start: Date(timeIntervalSince1970: 1_700_000_000), uid: "Cconn2",
+            originator: endpoint("10.0.0.2", 40000), responder: endpoint("192.0.2.1", 80),
+            transport: .tcp, service: nil, duration: 1,
+            originatorBytes: 300, responderBytes: 900,
+            originatorPackets: 5, responderPackets: 5,
+            originatorIPBytes: 600, responderIPBytes: 1200,
+            state: .finished, history: "ShADadFf",
+            originatorStreamBytes: 200, responderStreamBytes: 1000, missedBytes: 100)
+        let record = ConnLogRecord(flow: flow)
+        #expect(record.originatorBytes == 200 && record.responderBytes == 1000)
+        let columns = record.logLine.split(separator: "\t")
+        let headers = ConnLogRecord.logHeader.split(separator: "\t")
+        #expect(headers.firstIndex(of: "missed_bytes").map { columns[$0] } == "100")
     }
 
     @Test("http.log maps the transaction buffers")
