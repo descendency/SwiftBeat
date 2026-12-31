@@ -86,9 +86,11 @@ struct Ids: AsyncParsableCommand {
 
         let analysis = AnalysisEngine()
 
+        let inactive = engine.stats.deferredForKeyword
         writeStandardError(
             "Loaded \(ruleSet.rules.count) rules (\(ruleSet.errors.count) parse errors); "
             + "\(engine.stats.packetRules) packet + \(engine.stats.transactionRules) transaction rules active."
+            + (inactive > 0 ? " \(inactive) rules use something that is not supported, and will not match." : "")
         )
         if stats { printLoadStats(engine.stats) }
 

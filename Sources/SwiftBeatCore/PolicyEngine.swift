@@ -62,11 +62,105 @@ public struct PolicyState: Sendable {
         setTable(name, key: key, value: .count(current + amount))
     }
 
+    // MARK: windows
+
+    /// A cell looks back at no more than this many events. An older event
+    /// leaves the cell early, so a higher count is not possible.
+    static let maxWindowEvents = 10_000
+
+    /// The recent events of one cell, oldest first.
+    private struct Window: Sendable {
+        private struct Entry { let ts: Double; let value: String?; let amount: Int }
+        private var entries: [Entry] = []
+        private var head = 0
+        private var latest = -Double.infinity
+        private var total = 0
+        private var distinct: [String: Int] = [:]
+
+        mutating func observe(at ts: Double, value: String?, amount: Int, within seconds: Int?) -> Int {
+            latest = max(latest, ts)
+            let start = seconds.map { latest - Double($0) } ?? -.infinity
+            if ts > start {
+                // Connections are reported when they end, so a start time can
+                // be earlier than the one before.
+                var place = entries.count
+                while place > head, entries[place - 1].ts > ts { place -= 1 }
+                entries.insert(Entry(ts: ts, value: value, amount: amount), at: place)
+                total = total.addingReportingOverflow(amount).overflow ? .max : total + amount
+                if let value { distinct[value, default: 0] += 1 }
+            }
+            while head < entries.count,
+                entries[head].ts <= start || entries.count - head > PolicyState.maxWindowEvents
+            {
+                let old = entries[head]
+                head += 1
+                total -= old.amount
+                if let value = old.value, let count = distinct[value] {
+                    distinct[value] = count == 1 ? nil : count - 1
+                }
+            }
+            if head >= 64, head * 2 >= entries.count {
+                entries.removeFirst(head)
+                head = 0
+            }
+            return value == nil ? total : distinct.count
+        }
+    }
+
+    private var windows: [String: [String: Window]] = [:]
+
+    /// Notes an event and sets the cell to what its window then holds: the
+    /// number of different values if there is a `value`, else the total of the
+    /// amounts, which is the number of events when each amount is 1.
+    public mutating func observe(
+        _ name: String, key: String, at ts: Double, value: String? = nil, amount: Int = 1,
+        within seconds: Int?
+    ) {
+        let result = windows[name, default: [:]][key, default: Window()]
+            .observe(at: ts, value: value, amount: amount, within: seconds)
+        setTable(name, key: key, value: .count(result))
+    }
+
+    /// How steadily the events of one cell come.
+    private struct Pace: Sendable {
+        var last: Double
+        var wait = 0.0
+        var run = 0
+    }
+
+    private var paces: [String: [String: Pace]] = [:]
+    /// How far a wait may be from the average of its run, as a part of it.
+    static let paceTolerance = 0.25
+
+    /// Notes an event and sets the cell to the number of waits in a row that
+    /// were about equally long. An event `over` seconds or less after the last
+    /// one belongs to the same burst and is ignored.
+    public mutating func pace(_ name: String, key: String, at ts: Double, over seconds: Double) {
+        guard var pace = paces[name]?[key] else {
+            paces[name, default: [:]][key] = Pace(last: ts)
+            return setTable(name, key: key, value: .count(0))
+        }
+        let wait = ts - pace.last
+        guard wait > seconds else { return }
+        if pace.run > 0, abs(wait - pace.wait) <= pace.wait * Self.paceTolerance {
+            pace.wait += (wait - pace.wait) / Double(pace.run + 1)
+            pace.run += 1
+        } else {
+            pace.wait = wait
+            pace.run = 1
+        }
+        pace.last = ts
+        paces[name]?[key] = pace
+        setTable(name, key: key, value: .count(pace.run))
+    }
+
     private mutating func evictIfNeeded(_ name: String) {
         guard maxTableEntries > 0, var keys = order[name], keys.count > maxTableEntries
         else { return }
         while keys.count > maxTableEntries, let oldest = keys.popFirst() {
             tables[name]?.removeValue(forKey: oldest)
+            windows[name]?.removeValue(forKey: oldest)
+            paces[name]?.removeValue(forKey: oldest)
         }
         order[name] = keys
     }

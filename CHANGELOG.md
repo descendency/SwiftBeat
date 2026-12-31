@@ -6,6 +6,26 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `logs` writes `smtp.log`, `imap.log`, `pop3.log`, `ftp.log`, `smb.log`, `kerberos.log`,
+  `ldap.log`, `mysql.log`, `postgresql.log` and `redis.log`, with one line for each command
+  and its answer. Passwords are replaced by `***`. `monitor` reports these commands too.
+- The policy language counts events, different values and totals in a time window
+  (`count`, `add` and `sum` with `within`), finds events at regular times (`pace`), and
+  allows table keys with several parts. See [Docs/Policy.md](Docs/Policy.md).
+- Policy events for each command of these protocols, such as `smb_request`, and
+  `login_attempt` for accepted and refused logins. `dns_request` has `query_length` and
+  `query_parent`, and connections and requests say whether each side is local.
+- `policy/detect.policy` and `rules/detect.rules` find scans, password guessing, beacons,
+  tunnels, floods, large uploads and attacks on web, mail, SMB and Kerberos servers.
+- `ids` says how many rules cannot match because they use something that is not supported.
+
+### Fixed
+- Mail, FTP, LDAP, MySQL and PostgreSQL sessions that turn to TLS appear in `ssl.log` and
+  `x509.log`. `conn.log` gives their service as `ssl`.
+- `conn.log` names the service of IMAP, POP3, SMB, Kerberos, LDAP, database and Redis
+  connections, and of all of them on ports of their own choice.
+
 ## [0.40.0] - 2026-12-31
 
 ### Added

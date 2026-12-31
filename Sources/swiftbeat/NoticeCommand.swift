@@ -10,8 +10,8 @@ struct Notices: AsyncParsableCommand {
         discussion: """
             Runs one connection-aware pass, converts the event stream into
             semantic policy events (http_request, dns_request,
-            ssl_established, ssh_established, file_hash,
-            connection_state_remove), and applies either the built-in
+            ssl_established, ssh_established, login_attempt, file_hash,
+            smb_request and others, connection_state_remove), and applies either the built-in
             handlers or a policy script loaded via --policy. Optionally
             loads a Zeek-style intel feed via --intel. Notices print as TSV,
             or append to a file with --notice-log. Each notice carries the
@@ -19,6 +19,7 @@ struct Notices: AsyncParsableCommand {
 
                 swiftbeat notice -r capture.pcap
                 swiftbeat notice -r capture.pcap --policy policy/sample.policy
+                swiftbeat notice -r capture.pcap --policy policy/detect.policy
                 swiftbeat notice -r capture.pcap --intel indicators.tsv --notice-log notice.log
                 sudo swiftbeat notice -i en0
             """

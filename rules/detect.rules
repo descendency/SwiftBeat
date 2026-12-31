@@ -1,0 +1,19 @@
+# Detection rules: attacks that show in the content of one exchange.
+# Use them together with policy/detect.policy, which counts across events.
+#
+#   swiftbeat ids -r capture.pcap -S rules/detect.rules
+
+alert tcp any any -> any any (msg:"Mining pool protocol"; content:"\"mining.subscribe\""; sid:1100001; rev:1;)
+alert http any any -> any any (msg:"Scanner sqlmap"; http.user_agent; content:"sqlmap"; nocase; sid:1100002; rev:1;)
+alert http any any -> any any (msg:"SQL injection in a URI"; http.uri; pcre:"/(?:%27|')(?:%20|\+|\s)*or(?:%20|\+|\s)/i"; sid:1100003; rev:1;)
+alert http any any -> any any (msg:"SQL injection in a request body"; http.request_body; content:"UNION SELECT"; nocase; sid:1100004; rev:1;)
+alert http any any -> any any (msg:"Directory traversal in a URI"; http.uri; pcre:"/(?:(?:%2e|\.){2}(?:%2f|\/)){2,}/i"; sid:1100005; rev:1;)
+alert http any any -> any any (msg:"Script in a URI"; http.uri; pcre:"/(?:%3c|<)script/i"; sid:1100006; rev:1;)
+alert http any any -> any any (msg:"Shell command in a CGI request"; http.uri; pcre:"/\/cgi-bin\/[^?]*\?[^ ]*(?:\x3b|%3b)/i"; sid:1100007; rev:1;)
+alert http any any -> any any (msg:"PHP code in a request body"; http.request_body; content:"<?php"; nocase; sid:1100008; rev:1;)
+alert http any any -> any any (msg:"JNDI lookup in a request header"; http.header; content:"${jndi:"; nocase; sid:1100009; rev:1;)
+
+# Ordinary programs read large parts of a directory too, so the number of
+# entries says little. These filters ask for accounts that are worth an attack.
+alert tcp any any -> any 389 (msg:"LDAP search for all service accounts"; content:"|87 14|servicePrincipalName"; sid:1100010; rev:1;)
+alert tcp any any -> any 389 (msg:"LDAP search for administrators"; content:"|04 0A|adminCount|04 01|1"; sid:1100011; rev:1;)

@@ -9,15 +9,28 @@ import SwiftFlowCore
 // from SwiftBeat's own analyzers/trackers to the library's.
 // ─────────────────────────────────────────────────────────────────────
 
-/// Standard app-layer analyzers registered for the transaction-producing
-/// commands (`http`, `tls`, `monitor`). The engine tracks DNS over UDP itself,
+/// Every TCP analyzer of SwiftFlow, for the commands that report transactions.
+/// Mail, FTP, LDAP and database sessions can turn to TLS after a request in the
+/// clear, and only their own analyzers see that. The engine tracks DNS over UDP itself,
 /// so only DNS over TCP needs an analyzer.
 func standardAnalyzers() -> SwiftFlowCore.AnalyzerRegistry {
     var registry = SwiftFlowCore.AnalyzerRegistry()
+    // Both match the opening of HTTP/2, so the more exact one comes first.
+    registry.register(SwiftFlowCore.HTTP2ConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.HTTPConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.TLSConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.SSHConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.RESPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.MySQLConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.PostgreSQLConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.DNSTCPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.SMTPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.IMAPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.POP3ConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.FTPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.SMB2ConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.LDAPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.KerberosConnectionAnalyzer.self)
     return registry
 }
 

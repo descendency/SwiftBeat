@@ -86,13 +86,21 @@ sudo swift run swiftbeat monitor -i en0 \\
     --output-file events.ndjson \\
     --elasticsearch http://localhost:9200 --es-index swiftbeat
 
+# Write typed logs for every protocol into a folder.
+swift run swiftbeat logs -r capture.pcap --log-dir logs
+
+# Look for attacks: patterns across many events, and content.
+swift run swiftbeat notice -r capture.pcap --policy policy/detect.policy
+swift run swiftbeat ids -r capture.pcap -S rules/detect.rules
+
 # Clean NDJSON on stdout (summary goes to stderr).
 swift run swiftbeat http -r capture.pcap --json --quiet --output-file out.ndjson
 ```
 
 Each packet prints as one line; Ctrl-C (or the `-c` limit, or end of
 file) stops the capture and prints totals plus a per-protocol
-breakdown.
+breakdown. The [policy guide](Docs/Policy.md) describes how to write your own
+detections.
 
 ## Architecture
 

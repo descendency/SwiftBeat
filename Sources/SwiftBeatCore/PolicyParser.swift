@@ -96,8 +96,29 @@ struct PolicyParser {
         }
         if match(.countKeyword) {
             let target = try parseStateRef()
+            if let seconds = try parseSeconds("within") {
+                let (name, key) = try cell(of: target)
+                try expect(.semicolon)
+                return .window(.events, name, key, seconds: seconds)
+            }
             try expect(.semicolon)
             return .count(target)
+        }
+        // These are not reserved, so a field or a table can have the same name.
+        if case .identifier(let word) = peek().token, ["add", "sum", "pace"].contains(word) {
+            advance()
+            let (name, key) = try cell(of: parseStateRef())
+            let statement: PolicyStatement
+            if word == "pace" {
+                statement = .pace(name, key, over: try parseSeconds("over") ?? 0)
+            } else {
+                let value = try parsePrimary()
+                statement = .window(
+                    word == "add" ? .distinct(value) : .total(value), name, key,
+                    seconds: try parseSeconds("within"))
+            }
+            try expect(.semicolon)
+            return statement
         }
         if match(.notice) {
             let note = try parseExpr()
@@ -105,17 +126,35 @@ struct PolicyParser {
             try expect(.semicolon)
             return .notice(note, message)
         }
-        throw error("expected 'if', 'set', 'count', or 'notice', found \(peek().token)")
+        throw error("expected 'if', 'set', 'count', 'add', 'sum', 'pace', or 'notice', found \(peek().token)")
     }
 
-    /// `@name` or `@name[keyExpr]`.
+    /// The seconds after `word`, or nil if another token follows.
+    private mutating func parseSeconds(_ word: String) throws -> Int? {
+        guard match(.identifier(word)) else { return nil }
+        guard case .number(let seconds) = peek().token, seconds > 0 else {
+            throw error("expected a number of seconds after '\(word)', found \(peek().token)")
+        }
+        advance()
+        return seconds
+    }
+
+    private func cell(of target: StateRef) throws -> (String, PolicyExpr) {
+        guard case .table(let name, let key) = target else {
+            throw error("this statement needs a table cell, such as '@name[id.orig_h]'")
+        }
+        return (name, key)
+    }
+
+    /// `@name`, `@name[keyExpr]` or `@name[keyExpr, keyExpr]`.
     private mutating func parseStateRef() throws -> StateRef {
         try expect(.at)
         let name = try expectIdentifier()
         if match(.lbracket) {
-            let key = try parseExpr()
+            var keys = [try parseExpr()]
+            while match(.comma) { keys.append(try parseExpr()) }
             try expect(.rbracket)
-            return .table(name, key)
+            return .table(name, keys.count == 1 ? keys[0] : .joined(keys))
         }
         return .scalar(name)
     }

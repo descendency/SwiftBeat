@@ -1,0 +1,147 @@
+import Foundation
+import SwiftFlowCore
+
+/// The logs with one line for each command that a client sent, such as an
+/// SMTP `RCPT TO`, an LDAP search or an SQL statement.
+///
+/// They share their first columns and differ in the named fields after them.
+/// Zeek's own logs for these protocols are laid out differently: `smtp.log`,
+/// for example, has one line for each message.
+public enum ProtocolLog: String, Sendable, CaseIterable {
+    case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
+
+    public init?(transactionType: String) {
+        switch transactionType {
+        case "krb5": self = .kerberos
+        case "pgsql": self = .postgresql
+        default: self.init(rawValue: transactionType)
+        }
+    }
+
+    /// The fields after `outcome`, by column name.
+    public var fields: [(name: String, field: TransactionField)] {
+        switch self {
+        case .smtp: [("helo", .mailHelo), ("mailfrom", .mailFrom), ("rcptto", .mailTo)]
+        case .ftp:
+            [
+                ("user", .ftpUser), ("command", .ftpCommand), ("arg", .ftpFilename),
+                ("data_channel", .ftpDataEndpoint),
+            ]
+        case .smb:
+            [
+                ("command", .smbCommand), ("status", .smbStatus), ("dialect", .smbDialect),
+                ("share", .smbShare), ("filename", .smbFilename), ("user", .ntlmUser),
+                ("domain", .ntlmDomain), ("host", .ntlmWorkstation), ("target", .ntlmTargetName),
+            ]
+        case .kerberos:
+            [
+                ("client", .krbClient), ("realm", .krbRealm), ("service", .krbService),
+                ("cipher", .krbCipher), ("error_code", .krbErrorCode),
+            ]
+        case .ldap:
+            [
+                ("operation", .ldapOperation), ("result", .ldapResultCode), ("user", .ldapBindDN),
+                ("base", .ldapBaseDN),
+            ]
+        case .mysql:
+            [("user", .dbUser), ("database", .dbName), ("server_version", .dbServerVersion)]
+        case .postgresql: [("user", .dbUser), ("database", .dbName)]
+        case .imap, .pop3, .redis: []
+        }
+    }
+
+    public var header: String {
+        ([
+            "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
+            "duration", "request", "response", "outcome",
+        ] + fields.map(\.name)).joined(separator: "\t")
+    }
+}
+
+/// One line of a ``ProtocolLog``.
+public struct ProtocolLogRecord: Encodable, Sendable, Equatable {
+    public let log: ProtocolLog
+    public var ts: Double
+    public var uid: String?
+    public var originatorAddress: String
+    public var originatorPort: UInt16
+    public var responderAddress: String
+    public var responderPort: UInt16
+    /// Seconds from the request to its answer.
+    public var duration: Double?
+    /// The command with its arguments. Passwords are replaced by `***`.
+    public var request: String?
+    public var response: String?
+    /// `ok`, `error`, `unanswered` or `unmatched`.
+    public var outcome: String
+    /// The values of ``ProtocolLog/fields``, in that order.
+    public var values: [String?]
+
+    public init?(transaction: Transaction, time: CaptureTime) {
+        guard let log = ProtocolLog(transactionType: transaction.type) else { return nil }
+        self.log = log
+        ts = time.start(of: transaction)
+        uid = transaction.uid
+        originatorAddress = transaction.client.address.description
+        originatorPort = transaction.client.port
+        responderAddress = transaction.server.address.description
+        responderPort = transaction.server.port
+        duration = transaction.latency.map {
+            Double($0.components.seconds) + Double($0.components.attoseconds) / 1e18
+        }
+        request = transaction.query
+        response = transaction.response
+        outcome = transaction.status.rawValue
+        values = log.fields.map { name, field in
+            let text = transaction.bufferText(field)
+            return name == "data_channel" ? text.map(Self.bracketed) : text
+        }
+    }
+
+    /// An endpoint with brackets around an IPv6 address, which would run
+    /// into the port without them.
+    private static func bracketed(_ endpoint: String) -> String {
+        guard !endpoint.hasPrefix("["), endpoint.filter({ $0 == ":" }).count > 1,
+            let colon = endpoint.lastIndex(of: ":")
+        else { return endpoint }
+        return "[\(endpoint[..<colon])]\(endpoint[colon...])"
+    }
+
+    public var logLine: String {
+        var line = TSVLine()
+        line.addConnection(
+            ts: ts, uid: uid, originator: (originatorAddress, originatorPort),
+            responder: (responderAddress, responderPort))
+        line.add(seconds: duration)
+        line.add(request)
+        line.add(response)
+        line.add(outcome)
+        for value in values { line.add(value) }
+        return line.text
+    }
+
+    private struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(_ name: String) { stringValue = name }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: Key.self)
+        try container.encode(ts, forKey: Key("ts"))
+        try container.encodeIfPresent(uid, forKey: Key("uid"))
+        try container.encode(originatorAddress, forKey: Key("id.orig_h"))
+        try container.encode(originatorPort, forKey: Key("id.orig_p"))
+        try container.encode(responderAddress, forKey: Key("id.resp_h"))
+        try container.encode(responderPort, forKey: Key("id.resp_p"))
+        try container.encodeIfPresent(duration, forKey: Key("duration"))
+        try container.encodeIfPresent(request, forKey: Key("request"))
+        try container.encodeIfPresent(response, forKey: Key("response"))
+        try container.encode(outcome, forKey: Key("outcome"))
+        for (field, value) in zip(log.fields, values) {
+            try container.encodeIfPresent(value, forKey: Key(field.name))
+        }
+    }
+}

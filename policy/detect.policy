@@ -1,0 +1,268 @@
+# Detection policy: attacks that show only across many events.
+#
+#   swiftbeat notice -r capture.pcap --policy policy/detect.policy
+#
+# Each rule counts in a time window and gives one notice for each case. The
+# table @told keeps it quiet until the case has been over for an hour:
+#
+#   count @told[id.orig_h] within 3600;      # how many times in the last hour
+#   if @told[id.orig_h] == 1 { notice ... }  # only the first
+#
+# The limits are starting points. Look at what your own network does before
+# you rely on them. local_orig and local_resp are true for private addresses.
+
+event connection_state_remove {
+    # Attempts without an answer, or with a refusal.
+    if conn_state != "SF" && resp_bytes == 0 {
+        add @scanned_ports[id.orig_h, id.resp_h] id.resp_p within 300;
+        if @scanned_ports[id.orig_h, id.resp_h] >= 20 {
+            count @told_ports[id.orig_h, id.resp_h] within 3600;
+            if @told_ports[id.orig_h, id.resp_h] == 1 {
+                notice "Scan::Port_Scan" "20 or more closed ports of one host were tried";
+            }
+        }
+        add @scanned_hosts[id.orig_h, id.resp_p] id.resp_h within 300;
+        if @scanned_hosts[id.orig_h, id.resp_p] >= 20 {
+            count @told_hosts[id.orig_h, id.resp_p] within 3600;
+            if @told_hosts[id.orig_h, id.resp_p] == 1 {
+                notice "Scan::Address_Scan" "one port was tried on 20 or more hosts";
+            }
+        }
+        add @flood[id.resp_h, id.resp_p] id.orig_h within 60;
+        if @flood[id.resp_h, id.resp_p] >= 100 {
+            count @told_flood[id.resp_h] within 3600;
+            if @told_flood[id.resp_h] == 1 {
+                notice "DoS::Flood" "100 or more hosts sent to one port without an exchange";
+            }
+        }
+    }
+
+    # Requests that are kept open and never end.
+    if service == "http" && conn_state == "S1" && resp_bytes == 0 && orig_bytes > 0 && duration > 30 {
+        count @slow[id.resp_h] within 300;
+        if @slow[id.resp_h] >= 10 {
+            count @told_slow[id.resp_h] within 3600;
+            if @told_slow[id.resp_h] == 1 {
+                notice "DoS::Slow_Requests" "10 or more requests were held open without an answer";
+            }
+        }
+    }
+
+    # Small datagrams from outside with large answers.
+    if proto == "udp" && !local_orig && orig_bytes < 200 && resp_bytes > 1000 {
+        count @large_answers[id.orig_h] within 60;
+        if @large_answers[id.orig_h] >= 100 {
+            count @told_large[id.orig_h] within 3600;
+            if @told_large[id.orig_h] == 1 {
+                notice "DoS::Amplification" "100 or more large answers to small requests in a minute";
+            }
+        }
+    }
+
+    # These logins are encrypted or not reported, so only the number of short
+    # sessions shows that somebody guesses.
+    if service == "ssh" && resp_bytes < 5000 {
+        count @ssh_sessions[id.orig_h, id.resp_h] within 60;
+        if @ssh_sessions[id.orig_h, id.resp_h] >= 20 {
+            count @told_ssh[id.orig_h, id.resp_h] within 3600;
+            if @told_ssh[id.orig_h, id.resp_h] == 1 {
+                notice "SSH::Password_Guessing" "20 or more short SSH sessions in a minute";
+            }
+        }
+    }
+    if (id.resp_p == 3306 || id.resp_p == 5432) && conn_state == "SF" && resp_bytes > 0 && resp_bytes < 200 {
+        count @db_sessions[id.orig_h, id.resp_h] within 60;
+        if @db_sessions[id.orig_h, id.resp_h] >= 20 {
+            count @told_db[id.orig_h, id.resp_h] within 3600;
+            if @told_db[id.orig_h, id.resp_h] == 1 {
+                notice "Database::Password_Guessing" "20 or more database sessions ended at once in a minute";
+            }
+        }
+    }
+
+    # Protocols on ports of others, to hosts outside.
+    if !local_resp {
+        if service == "ssh" && id.resp_p != 22 {
+            notice "Protocol::Unusual_Port" "SSH on another port than 22";
+        }
+        if service == "http" && id.resp_p != 80 && id.resp_p != 8080 && id.resp_p != 8000 && id.resp_p != 8888 {
+            notice "Protocol::Unusual_Port" "HTTP on a port that is not one of its own";
+        }
+    }
+
+    # In one connection or in many small ones.
+    if local_orig && !local_resp {
+        sum @uploaded[id.orig_h, id.resp_h] orig_bytes within 3600;
+        if @uploaded[id.orig_h, id.resp_h] >= 10000000 {
+            count @told_upload[id.orig_h, id.resp_h] within 3600;
+            if @told_upload[id.orig_h, id.resp_h] == 1 {
+                notice "Exfiltration::Large_Upload" "10 MB or more went to one host outside within an hour";
+            }
+        }
+    }
+}
+
+event login_attempt {
+    if !success {
+        count @failures[id.orig_h, id.resp_h, user] within 300;
+        if @failures[id.orig_h, id.resp_h, user] >= 10 {
+            count @told_guess[id.orig_h, id.resp_h] within 3600;
+            if @told_guess[id.orig_h, id.resp_h] == 1 {
+                notice "Login::Password_Guessing" "10 or more refused logins for one account";
+            }
+        }
+        add @refused_users[id.orig_h] user within 600;
+        if @refused_users[id.orig_h] >= 10 {
+            count @told_spray[id.orig_h] within 3600;
+            if @told_spray[id.orig_h] == 1 {
+                notice "Login::Password_Spraying" "logins refused for 10 or more accounts";
+            }
+        }
+    }
+}
+
+event kerberos_request {
+    # Error 6 is an unknown name. The server says so before it asks for a password.
+    if error_code == "6" {
+        add @unknown_users[id.orig_h] client within 300;
+        if @unknown_users[id.orig_h] >= 10 {
+            count @told_unknown[id.orig_h] within 3600;
+            if @told_unknown[id.orig_h] == 1 {
+                notice "Kerberos::User_Enumeration" "10 or more unknown account names were tried";
+            }
+        }
+    }
+    # Cipher 23 is RC4, whose tickets can be attacked offline.
+    if request contains "TGS-REQ" && cipher == "23" && outcome == "ok" {
+        add @weak_tickets[id.orig_h] service within 300;
+        if @weak_tickets[id.orig_h] >= 5 {
+            count @told_weak[id.orig_h] within 3600;
+            if @told_weak[id.orig_h] == 1 {
+                notice "Kerberos::Weak_Service_Tickets" "RC4 tickets for 5 or more services";
+            }
+        }
+    }
+    # Servers with many users can do this too.
+    if request contains "AS-REQ" && outcome == "ok" {
+        add @ticket_users[id.orig_h] client within 60;
+        if @ticket_users[id.orig_h] >= 5 {
+            count @told_tickets[id.orig_h] within 3600;
+            if @told_tickets[id.orig_h] == 1 {
+                notice "Kerberos::Tickets_For_Many_Users" "one host got tickets for 5 or more users in a minute";
+            }
+        }
+    }
+}
+
+event smb_request {
+    # This pipe answers which shares and sessions a server has.
+    if filename == "srvsvc" {
+        add @share_lists[id.orig_h] id.resp_h within 300;
+        if @share_lists[id.orig_h] >= 10 {
+            count @told_shares[id.orig_h] within 3600;
+            if @told_shares[id.orig_h] == 1 {
+                notice "SMB::Share_Enumeration" "the server service was asked on 10 or more hosts";
+            }
+        }
+    }
+    if command == "CREATE" && (share contains "ADMIN$" || share contains "\\C$") && filename contains ".exe" {
+        notice "SMB::Program_On_Admin_Share" "a program was opened on an administrative share";
+    }
+}
+
+event smtp_request {
+    if request contains "VRFY" || request contains "EXPN" || (request contains "RCPT" && outcome == "error") {
+        count @address_checks[id.orig_h] within 600;
+        if @address_checks[id.orig_h] >= 10 {
+            count @told_addresses[id.orig_h] within 3600;
+            if @told_addresses[id.orig_h] == 1 {
+                notice "SMTP::Address_Harvesting" "10 or more addresses were checked or refused";
+            }
+        }
+    }
+}
+
+event dns_request {
+    if (qtype == "AXFR" || qtype == "IXFR") && answers > 0 && !local_orig {
+        notice "DNS::Zone_Transfer" "a host outside copied a DNS zone";
+    }
+    # Names below one parent, such as those of a block list, count once.
+    if rcode == "NXDOMAIN" {
+        add @missing_parents[id.orig_h] query_parent within 300;
+        if @missing_parents[id.orig_h] >= 20 {
+            count @told_names[id.orig_h] within 3600;
+            if @told_names[id.orig_h] == 1 {
+                notice "DNS::Generated_Names" "20 or more unrelated names do not exist";
+            }
+        }
+    }
+    if query_length > 100 {
+        add @long_names[id.orig_h, query_parent] query within 60;
+        if @long_names[id.orig_h, query_parent] >= 20 {
+            count @told_tunnel[id.orig_h, query_parent] within 3600;
+            if @told_tunnel[id.orig_h, query_parent] == 1 {
+                notice "DNS::Tunnel" "20 or more very long names below one parent in a minute";
+            }
+        }
+    }
+    # Address lookups are repeated when they expire, so they are left out.
+    if qtype == "TXT" {
+        pace @text_lookups[id.orig_h, query_parent] over 10;
+        if @text_lookups[id.orig_h, query_parent] >= 10 {
+            count @told_text[id.orig_h, query_parent] within 3600;
+            if @told_text[id.orig_h, query_parent] == 1 {
+                notice "DNS::Beacon" "text records are looked up at regular times";
+            }
+        }
+    }
+}
+
+# Harmless programs ask for updates at regular times too. The time alone does
+# not tell them apart, so exclude those you know.
+event http_request {
+    if !local_resp {
+        pace @requests[id.orig_h, id.resp_h, uri] over 10;
+        if @requests[id.orig_h, id.resp_h, uri] >= 10 {
+            count @told_http[id.orig_h, id.resp_h, uri] within 3600;
+            if @told_http[id.orig_h, id.resp_h, uri] == 1 {
+                notice "HTTP::Beacon" "the same request is sent at regular times";
+            }
+        }
+    }
+    if status_code == 404 {
+        add @missing_paths[id.orig_h, id.resp_h] uri within 60;
+        if @missing_paths[id.orig_h, id.resp_h] >= 20 {
+            count @told_paths[id.orig_h, id.resp_h] within 3600;
+            if @told_paths[id.orig_h, id.resp_h] == 1 {
+                notice "HTTP::Path_Guessing" "20 or more missing paths were tried in a minute";
+            }
+        }
+    }
+    if status_code >= 500 {
+        add @failing[id.resp_h] id.orig_h within 60;
+        if @failing[id.resp_h] >= 50 {
+            count @told_failing[id.resp_h] within 3600;
+            if @told_failing[id.resp_h] == 1 {
+                notice "DoS::Failing_Server" "a server failed for 50 or more clients in a minute";
+            }
+        }
+    }
+}
+
+event ssl_established {
+    if !local_resp {
+        pace @sessions[id.orig_h, id.resp_h, server_name] over 10;
+        if @sessions[id.orig_h, id.resp_h, server_name] >= 10 {
+            count @told_tls[id.orig_h, id.resp_h, server_name] within 3600;
+            if @told_tls[id.orig_h, id.resp_h, server_name] == 1 {
+                notice "SSL::Beacon" "sessions with one server start at regular times";
+            }
+        }
+    }
+}
+
+event file_hash {
+    if mime_type == "application/x-dosexec" || mime_type == "application/x-executable" {
+        notice "Files::Executable_Transfer" "an executable file was transferred in the clear";
+    }
+}

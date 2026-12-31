@@ -53,6 +53,10 @@ events alongside the logs.
 - files.log adds is_orig after source. Uploads and downloads have separate
   rows. HTTP transactions can generate two file_hash policy events.
 - QUIC has its own log. DTLS uses the SSL and X.509 logs.
+- smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql and redis have
+  a log with one line for each command: the shared columns, then `duration`,
+  `request`, `response`, `outcome` and the fields of the protocol. They do not
+  have the layout of Zeek's logs with these names. EVE has no records for them.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.

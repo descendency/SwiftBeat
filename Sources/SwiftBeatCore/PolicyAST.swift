@@ -35,6 +35,15 @@ public indirect enum PolicyExpr: Sendable, Equatable {
     case logical(LogicalOp, PolicyExpr, PolicyExpr)
     case comparison(ComparisonOp, PolicyExpr, PolicyExpr)
     case contains(PolicyExpr, PolicyExpr)
+    /// The parts of a table key, `@name[a, b]`.
+    case joined([PolicyExpr])
+}
+
+/// What a window table holds for each key.
+public enum WindowMeasure: Sendable, Equatable {
+    case events
+    case distinct(PolicyExpr)
+    case total(PolicyExpr)
 }
 
 /// A statement in an event handler body.
@@ -45,6 +54,13 @@ public indirect enum PolicyStatement: Sendable, Equatable {
     case assign(StateRef, PolicyExpr)
     /// `count <target>;` — increments a counter (scalar or table cell).
     case count(StateRef)
+    /// `count @name[key] within <seconds>;` — how many events there were.
+    /// `add @name[key] <value> [within <seconds>];` — how many different values.
+    /// `sum @name[key] <value> [within <seconds>];` — the total of the values.
+    case window(WindowMeasure, String, PolicyExpr, seconds: Int?)
+    /// `pace @name[key] [over <seconds>];` — how many times in a row an event
+    /// came after the same wait. Waits of `over` seconds or less are ignored.
+    case pace(String, PolicyExpr, over: Int)
     /// `notice <note> <message>;` — note and message are expressions,
     /// usually string literals but may reference fields or state.
     case notice(PolicyExpr, PolicyExpr)
