@@ -52,7 +52,7 @@ extension PolicyEvent {
             let ts = date.timeIntervalSince1970
             var events: [PolicyEvent] = []
             switch transaction.type {
-            case "http": events.append(httpRequest(transaction, ts: ts))
+            case "http", "http2": events.append(httpRequest(transaction, ts: ts))
             case "dns": events.append(dnsRequest(transaction, ts: ts))
             case "tls": events.append(sslEstablished(transaction, ts: ts))
             case "ssh": events.append(sshEstablished(transaction, ts: ts))

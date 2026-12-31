@@ -53,7 +53,7 @@ extension InspectableTransaction {
     public init?(event: TransactionEvent) {
         let proto: RuleProtocol
         switch event.type {
-        case "http": proto = .http
+        case "http", "http2": proto = .http
         case "dns": proto = .dns
         case "tls": proto = .tls
         default: return nil

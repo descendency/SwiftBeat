@@ -344,7 +344,7 @@ extension EveRecord {
         }
 
         switch transaction.type {
-        case "http":
+        case "http", "http2":
             self = common(
                 .http(
                     method: transaction.bufferText(.httpMethod),

@@ -103,7 +103,7 @@ extension IntelStore {
             if tx.type == "dns", let query = tx.inspectionText(.dnsQuery) ?? tx.query {
                 add(match(query, kind: .domain))
             }
-            if tx.type == "http" {
+            if tx.type == "http" || tx.type == "http2" {
                 let host = tx.inspectionText(.httpHost)
                 if let host {
                     add(match(host, kind: .domain))
