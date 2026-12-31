@@ -11,11 +11,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
   are not in the capture. It adds a column to the TSV form.
 
 ### Changed
-- Use SwiftFlow 0.14.x. A TLS handshake whose certificate the client rejects and
+- Use SwiftFlow 0.15.x. A TLS handshake whose certificate the client rejects and
   a QUIC handshake that the server refuses are now errors, and an SSH host key
   that arrives in its own packet is reported.
 
 ### Fixed
+- SSH, TLS and HTTP on a port of another protocol, such as SSH on 443, appear in their logs.
 - `orig_bytes` and `resp_bytes` in `conn.log` counted a retransmitted TCP byte more
   than once. They now follow the sequence numbers, as in Zeek.
 - Clear-text HTTP/2 on an HTTP port such as 8080 was logged as one HTTP/1.1
