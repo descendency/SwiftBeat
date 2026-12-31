@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.41.0] - 2026-12-31
 
 ### Added
 - `logs` writes `smtp.log`, `imap.log`, `pop3.log`, `ftp.log`, `smb.log`, `kerberos.log`,
@@ -19,8 +19,17 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - `policy/detect.policy` and `rules/detect.rules` find scans, password guessing, beacons,
   tunnels, floods, large uploads and attacks on web, mail, SMB and Kerberos servers.
 - `ids` says how many rules cannot match because they use something that is not supported.
+- `kerberos.log` includes Kerberos over UDP.
+
+### Changed
+- Use SwiftFlow 0.16.x.
 
 ### Fixed
+- A QUIC connection without an answer has the service `quic` in `conn.log`.
+- `weird.log` has a `content_gap` when the last bytes before the end of a TCP connection
+  are missing.
+- A QUIC handshake with a retry on a slow path keeps the cipher and other values of the
+  server in `quic.log`.
 - Mail, FTP, LDAP, MySQL and PostgreSQL sessions that turn to TLS appear in `ssl.log` and
   `x509.log`. `conn.log` gives their service as `ssl`.
 - `conn.log` names the service of IMAP, POP3, SMB, Kerberos, LDAP, database and Redis
