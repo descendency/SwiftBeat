@@ -49,7 +49,7 @@ public struct HTTPLogRecord: Codable, Sendable, Equatable {
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
-        guard transaction.type == "http" else { return nil }
+        guard transaction.type == "http" || transaction.type == "http2" else { return nil }
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description

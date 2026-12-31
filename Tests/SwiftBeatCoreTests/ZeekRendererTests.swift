@@ -149,8 +149,12 @@ struct ZeekRendererTests {
         let serverFlight =
             TLSFixture.serverHello(cipher: 0xC02F, negotiatedVersion: 0x0303)
             + TLSFixture.certificateRecord()
-        var transaction = try #require(
-            analyzer.handle(.data(.serverToClient, Data(serverFlight)), at: .milliseconds(30)).first)
+        // The handshake is reported once the client has accepted the certificate.
+        let reported =
+            analyzer.handle(.data(.serverToClient, Data(serverFlight)), at: .milliseconds(30))
+            + analyzer.handle(
+                .data(.clientToServer, Data(TLSFixture.changeCipherSpecRecord())), at: .milliseconds(60))
+        var transaction = try #require(reported.first)
         transaction.uid = "Ctls1"
 
         let renderer = ZeekEventRenderer()

@@ -6,6 +6,16 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- Use SwiftFlow 0.14.x. A TLS handshake whose certificate the client rejects and
+  a QUIC handshake that the server refuses are now errors, and an SSH host key
+  that arrives in its own packet is reported.
+
+### Fixed
+- Clear-text HTTP/2 on an HTTP port such as 8080 was logged as one HTTP/1.1
+  request `PRI *`. Its requests now appear in `http.log` and EVE, and reach
+  rules, policies and intel matching. `conn.log` names the service `http2`.
+
 ## [0.39.0] - 2026-12-30
 
 ### Added
