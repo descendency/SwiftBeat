@@ -43,6 +43,8 @@ struct Notices: AsyncParsableCommand {
     @Option(name: .customLong("max-state"), help: "Cap entries per policy state table (0 = unbounded; default 100000 on live capture).")
     var maxState: Int?
 
+    @OptionGroup var secrets: SecretOptions
+
     @Argument(parsing: .remaining, help: "BPF filter expression, e.g. 'tcp port 443'.")
     var filter: [String] = []
 
@@ -78,7 +80,7 @@ struct Notices: AsyncParsableCommand {
         // so address-keyed policy tables don't grow without bound.
         let stateCap = maxState ?? (read == nil ? 100_000 : 0)
 
-        let analysis = AnalysisEngine()
+        let analysis = AnalysisEngine(secrets: try secrets.read())
 
         if noticeLogPath == nil {
             print(Notice.logHeader)

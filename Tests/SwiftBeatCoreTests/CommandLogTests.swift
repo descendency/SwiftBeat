@@ -38,7 +38,8 @@ struct CommandLogTests {
         let header = try #require(ZeekEventRenderer.header(for: log.rawValue)).split(separator: "\t")
         #expect(columns.count == header.count)
         #expect(columns[6...9] == ["0.250000", "a\\x0ab", "-", "unanswered"])
-        #expect(columns.dropFirst(10).elementsEqual(log.fields.map { "\($0.name)\\x09x" }))
+        #expect(columns.dropFirst(10).dropLast().elementsEqual(log.fields.map { "\($0.name)\\x09x" }))
+        #expect(columns.last == "-")
     }
 
     @Test("JSON lines use the column names, and leave out what is not set")
@@ -117,6 +118,27 @@ struct CommandLogTests {
             [.krbErrorCode: "25", .krbClient: "ann"]), nil, nil)
     }
 
+    @Test("Logins of databases and SSH")
+    func databaseLogins() {
+        func login(_ type: String, _ query: String, _ status: Transaction.Status, _ details: [String: String]) -> [PolicyValue?] {
+            var value = transaction(type, query, nil, status, type == "ssh-auth" ? [:] : [.dbUser: "ann"])
+            for (name, text) in details { value.details.add(name, text) }
+            let event = events(value).first { $0.name == "login_attempt" }
+            return [event?["user"], event?["success"]]
+        }
+        #expect(login("mysql", "LOGIN", .ok, [:]) == [.string("ann"), .bool(true)])
+        #expect(login("mysql", "LOGIN", .error, ["error": "1045"]) == [.string("ann"), .bool(false)])
+        #expect(login("pgsql", "LOGIN", .error, ["error": "28P01"]) == [.string("ann"), .bool(false)])
+        // Too many connections, which says nothing about the password.
+        #expect(login("mysql", "LOGIN", .error, ["error": "1040"]) == [nil, nil])
+        #expect(login("mysql", "SELECT 1", .ok, [:]) == [nil, nil])
+        #expect(login("ssh-auth", "password", .error, ["user": "ann"]) == [.string("ann"), .bool(false)])
+        #expect(login("ssh-auth", "publickey", .ok, ["user": "ann"]) == [.string("ann"), .bool(true)])
+        // The client asks which methods and keys the server takes.
+        #expect(login("ssh-auth", "none", .error, ["user": "ann"]) == [nil, nil])
+        #expect(login("ssh-auth", "publickey-query", .ok, ["user": "ann"]) == [nil, nil])
+    }
+
     @Test("Logins of phones and network devices")
     func deviceLogins() {
         func login(_ transaction: Transaction) -> [PolicyValue?] {
@@ -164,7 +186,7 @@ struct CommandLogTests {
             try? FileManager.default.removeItem(at: url)
         }
         let logs = LogSet(directory: directory, format: .json)
-        let engine = AnalysisEngine(tacacsSecret: Data("secret".utf8))
+        let engine = AnalysisEngine(secrets: SessionSecrets(tacacs: "secret"))
         _ = try await engine.run(openFileSource(path: url.path, filter: nil).packets(), logs: logs)
         logs.close()
         #expect(logs.totals.protocols == ["tacacs": 1, "syslog": 1])

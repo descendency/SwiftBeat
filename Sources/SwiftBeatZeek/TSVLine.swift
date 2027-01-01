@@ -51,6 +51,13 @@ struct TSVLine {
         }
     }
 
+    /// `name=value` for each value.
+    mutating func add(_ details: ProtocolDetails?) {
+        guard let details, !details.isEmpty else { return add(verbatim: "-") }
+        let values = details.values.sorted { $0.key < $1.key }
+        add(values.flatMap { name, list in list.map { "\(name)=\($0)" } })
+    }
+
     mutating func add(seconds values: [Double]?) {
         guard let values, !values.isEmpty else { return add(verbatim: "-") }
         separate()

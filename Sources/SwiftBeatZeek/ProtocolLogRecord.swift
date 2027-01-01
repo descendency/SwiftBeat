@@ -11,11 +11,24 @@ import SwiftFlowCore
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
     case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
+    /// Messages of WebSocket connections.
+    case websocket
+    /// The file or listing of each data connection of FTP.
+    case ftpData = "ftp_data"
+    /// What only the keys of an SSH connection show.
+    case sshAuth = "ssh_auth"
+    case sshChannel = "ssh_channel"
+    case sshForward = "ssh_forward"
+    case sftp
 
     public init?(transactionType: String) {
         switch transactionType {
         case "krb5": self = .kerberos
         case "pgsql": self = .postgresql
+        case "ftp-data": self = .ftpData
+        case "ssh-auth": self = .sshAuth
+        case "ssh-channel": self = .sshChannel
+        case "ssh-forward": self = .sshForward
         default: self.init(rawValue: transactionType)
         }
     }
@@ -67,12 +80,13 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
         case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
         case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
+        case .ftpData: [("arg", .ftpFilename)]
         case .tacacs:
             [
                 ("user", .tacacsUser), ("port", .tacacsPort), ("remote_addr", .tacacsRemoteAddress),
                 ("command", .tacacsCommand), ("message", .tacacsMessage),
             ]
-        case .imap, .pop3, .redis: []
+        case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
     }
 
@@ -80,7 +94,7 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         ([
             "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
             "duration", "request", "response", "outcome",
-        ] + fields.map(\.name)).joined(separator: "\t")
+        ] + fields.map(\.name) + ["details"]).joined(separator: "\t")
     }
 }
 
@@ -102,6 +116,8 @@ public struct ProtocolLogRecord: Encodable, Sendable, Equatable {
     public var outcome: String
     /// The values of ``ProtocolLog/fields``, in that order.
     public var values: [String?]
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     public init?(transaction: Transaction, time: CaptureTime) {
         guard let log = ProtocolLog(transactionType: transaction.type) else { return nil }
@@ -118,6 +134,7 @@ public struct ProtocolLogRecord: Encodable, Sendable, Equatable {
         request = transaction.query
         response = transaction.response
         outcome = transaction.status.rawValue
+        details = transaction.details.isEmpty ? nil : transaction.details
         values = log.fields.map { name, field in
             let text = transaction.bufferText(field)
             return name == "data_channel" ? text.map(Self.bracketed) : text
@@ -143,6 +160,7 @@ public struct ProtocolLogRecord: Encodable, Sendable, Equatable {
         line.add(response)
         line.add(outcome)
         for value in values { line.add(value) }
+        line.add(details)
         return line.text
     }
 
@@ -169,5 +187,6 @@ public struct ProtocolLogRecord: Encodable, Sendable, Equatable {
         for (field, value) in zip(log.fields, values) {
             try container.encodeIfPresent(value, forKey: Key(field.name))
         }
+        try container.encodeIfPresent(details, forKey: Key("details"))
     }
 }

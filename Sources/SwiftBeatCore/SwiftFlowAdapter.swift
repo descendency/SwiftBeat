@@ -20,9 +20,9 @@ extension NetworkEvent {
         case .file:
             // The file already rides on its transaction (`.file`).
             return nil
-        case .activeFlows, .stream:
-            // Periodic active-flow snapshots and raw reassembled-stream
-            // bytes aren't part of SwiftBeat's connection-correlated bus;
+        case .activeFlows, .stream, .exportedFlow:
+            // Periodic active-flow snapshots, raw reassembled-stream bytes
+            // and the flows of other exporters aren't part of SwiftBeat's connection-correlated bus;
             // the `flows`/`tcp` commands consume those events directly.
             return nil
         }
@@ -97,5 +97,6 @@ extension TransactionEvent {
         self.certificates = tx.certificates
         self.dnsAnswers = tx.dnsAnswers
         self.files = tx.files
+        self.details = tx.details
     }
 }

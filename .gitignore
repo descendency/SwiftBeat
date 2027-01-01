@@ -6,3 +6,5 @@ DerivedData/
 .swiftpm/
 .netrc
 *.pcap
+# Generated traffic that the tests read.
+!Tests/*/Fixtures/*.pcap

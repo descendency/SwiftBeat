@@ -29,6 +29,8 @@ public final class LogSet: @unchecked Sendable {
         public var files = 0
         public var quic = 0
         public var eve = 0
+        /// Flows that NetFlow and IPFIX exporters reported.
+        public var netflow = 0
         /// Lines of the command logs, such as `smtp`, by log name.
         public var protocols: [String: Int] = [:]
         public init() {}
@@ -53,7 +55,7 @@ public final class LogSet: @unchecked Sendable {
             directory.isEmpty ? "\(name).log" : "\(directory)/\(name).log"
         }
         let wantsHeader = format == .tsv
-        let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files"]
+        let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files", "netflow"]
             + ProtocolLog.allCases.map(\.rawValue)
         writers = Dictionary(uniqueKeysWithValues: names.map { name in
             let header = wantsHeader ? ZeekEventRenderer.header(for: name) : nil
@@ -83,6 +85,7 @@ public final class LogSet: @unchecked Sendable {
             case "quic": counts.quic += 1
             case "weird": counts.weird += 1
             case "files": counts.files += 1
+            case "netflow": counts.netflow += 1
             default: counts.protocols[line.log, default: 0] += 1
             }
         }

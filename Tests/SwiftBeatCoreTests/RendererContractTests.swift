@@ -21,7 +21,7 @@ struct RendererContractTests {
             time: CaptureTime(wallClock: Date(timeIntervalSince1970: 0), offset: .zero),
             client: id.client, server: id.server, transport: .tcp)
         #expect(EveRecord(file: event).communityID == event.communityID)
-        #expect(FilesLogRecord(event: event).logLine.hasSuffix("\t3\t-\tcafe"))
+        #expect(FilesLogRecord(event: event).logLine.hasSuffix("\t3\t-\tcafe\t-"))
         let json = try JSONEncoder().encode(EveRecord(file: event))
         let object = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
         let fileinfo = try #require(object["fileinfo"] as? [String: Any])

@@ -2,6 +2,9 @@ import Foundation
 import SwiftPacketCore
 import SwiftFlowCore
 
+/// What opens encrypted connections, from a file of keys.
+public typealias SessionSecrets = SwiftFlowCore.SessionSecrets
+
 /// The unified analysis loop for the detection/logging/policy commands
 /// (`ids`, `logs`, `notice`).
 ///
@@ -15,13 +18,13 @@ public struct AnalysisEngine: Sendable {
     }
 
     private let weirdDetection: Bool
-    private let tacacsSecret: Data?
+    private let secrets: SessionSecrets
 
-    /// - Parameter tacacsSecret: what network devices share with their TACACS+
-    ///   server. Without it, the contents of TACACS+ are hidden.
-    public init(weirdDetection: Bool = false, tacacsSecret: Data? = nil) {
+    /// - Parameter secrets: what opens encrypted connections. Without them,
+    ///   the logs say only what the handshakes tell.
+    public init(weirdDetection: Bool = false, secrets: SessionSecrets = SessionSecrets()) {
         self.weirdDetection = weirdDetection
-        self.tacacsSecret = tacacsSecret
+        self.secrets = secrets
     }
 
     /// - Parameter streamHandler: receives the reassembled TCP streams, after
@@ -33,9 +36,9 @@ public struct AnalysisEngine: Sendable {
         streamHandler: (@Sendable (TCPStreamEvent, Date) -> Void)? = nil
     ) async throws -> Summary where Source.Element == CapturedPacket {
         let engine = SwiftFlowCore.FlowEngine(
-            analyzers: standardAnalyzers(tacacsSecret: tacacsSecret),
+            analyzers: standardAnalyzers(secrets: secrets),
             configuration: .init(
-                packetEvents: bus != nil, weirdDetection: weirdDetection,
+                quic: .init(keyLog: secrets.tls), packetEvents: bus != nil, weirdDetection: weirdDetection,
                 streamEvents: streamHandler != nil)
         )
 

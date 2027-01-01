@@ -54,7 +54,7 @@ extension PolicyEvent {
             let ts = date.timeIntervalSince1970
             var events: [PolicyEvent] = []
             switch transaction.type {
-            case "http", "http2": events.append(httpRequest(transaction, ts: ts))
+            case "http", "http2", "http3": events.append(httpRequest(transaction, ts: ts))
             case "dns": events.append(dnsRequest(transaction, ts: ts))
             case "tls": events.append(sslEstablished(transaction, ts: ts))
             case "ssh": events.append(sshEstablished(transaction, ts: ts))
@@ -127,7 +127,7 @@ extension PolicyEvent {
         var user: String?
         let success: Bool
         switch event.type {
-        case "http", "http2":
+        case "http", "http2", "http3":
             guard let credentials = authorization(event) else { return nil }
             (user, success) = (credentials.user, event.inspectionText(.httpStatus) != "401")
         case "ftp":
@@ -144,6 +144,16 @@ extension PolicyEvent {
             guard let verb = words.first, ["PASS", "APOP", "AUTH"].contains(verb) else { return nil }
             success = isOK
             if verb == "APOP", words.count > 1 { user = words[1] }
+        case "mysql", "pgsql":
+            // Errors such as too many connections say nothing about the password.
+            guard words.first == "LOGIN",
+                isOK || !Set(event.details["error"]).isDisjoint(with: ["1045", "28P01", "28000"])
+            else { return nil }
+            (user, success) = (event.inspectionText(.dbUser), isOK)
+        case "ssh-auth":
+            // Only with the keys of the connection.
+            guard let method = words.first, method != "none", !method.hasSuffix("-query") else { return nil }
+            (user, success) = (event.details["user"].first, isOK)
         case "redis":
             guard words.first == "AUTH" else { return nil }
             success = isOK

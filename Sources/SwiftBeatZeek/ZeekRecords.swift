@@ -35,6 +35,8 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
     public var responderPackets: Int
     public var responderIPBytes: Int
     public var communityID: String?
+    /// What the connection says outside of its requests, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -53,13 +55,14 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         case responderPackets = "resp_pkts"
         case responderIPBytes = "resp_ip_bytes"
         case communityID = "community_id"
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
         "proto", "service", "duration", "orig_bytes", "resp_bytes",
         "conn_state", "missed_bytes", "history", "orig_pkts", "orig_ip_bytes",
-        "resp_pkts", "resp_ip_bytes", "community_id",
+        "resp_pkts", "resp_ip_bytes", "community_id", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -80,6 +83,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         line.add(responderPackets)
         line.add(responderIPBytes)
         line.add(communityID)
+        line.add(details)
         return line.text
     }
 
@@ -136,6 +140,7 @@ public struct ConnLogRecord: Codable, Sendable, Equatable {
         responderPackets = flow.responderPackets
         responderIPBytes = flow.responderDatagramBytes ?? flow.responderIPBytes
         communityID = flow.communityID
+        details = flow.details
     }
 }
 
@@ -223,6 +228,8 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
     public var totalBytes: Int
     public var md5: String
     public var sha256: String
+    /// The name that the protocol gives, as for an attachment or a file on a share.
+    public var name: String?
 
     private enum CodingKeys: String, CodingKey {
         case ts, fuid
@@ -232,11 +239,12 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         case mimeType = "mime_type"
         case totalBytes = "total_bytes"
         case md5, sha256
+        case name = "filename"
     }
 
     public static let logHeader = [
         "ts", "fuid", "conn_uid", "source", "is_orig", "mime_type",
-        "total_bytes", "md5", "sha256",
+        "total_bytes", "md5", "sha256", "filename",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -250,6 +258,7 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         line.add(totalBytes)
         line.add(verbatim: md5.isEmpty ? "-" : md5)
         line.add(verbatim: sha256)
+        line.add(name)
         return line.text
     }
 
@@ -263,6 +272,7 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         totalBytes = event.file.totalBytes
         md5 = event.file.md5
         sha256 = event.file.sha256
+        name = event.file.name
     }
 }
 
@@ -341,10 +351,10 @@ public struct X509LogRecord: Codable, Sendable, Equatable {
         sanDNS = certificate.sanDNS
     }
 
-    /// The records for a TLS or DTLS transaction's certificate chain, in wire
+    /// The records for a TLS, DTLS or QUIC transaction's certificate chain, in wire
     /// order (leaf first); empty for events without certificates.
     public static func records(transaction: Transaction, time: CaptureTime) -> [X509LogRecord] {
-        guard transaction.type == "tls" || transaction.type == "dtls" else { return [] }
+        guard ["tls", "dtls", "quic"].contains(transaction.type) else { return [] }
         return transaction.certificates.map {
             X509LogRecord(certificate: $0, uid: transaction.uid, date: time.wallClock)
         }

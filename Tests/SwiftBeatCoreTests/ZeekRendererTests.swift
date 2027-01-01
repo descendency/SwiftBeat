@@ -61,7 +61,7 @@ struct ZeekRendererTests {
         let columns = record.logLine.split(separator: "\t", omittingEmptySubsequences: false)
         let headers = ConnLogRecord.logHeader.split(separator: "\t", omittingEmptySubsequences: false)
         #expect(columns.count == headers.count)
-        #expect(columns.count == 19)
+        #expect(columns.count == 20)
     }
 
     @Test("conn.log counts a repeated TCP byte once and names missing ones")
