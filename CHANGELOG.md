@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.42.0] - 2026-12-31
+
+### Added
+- `logs` writes `sip.log`, `dhcp.log`, `ntp.log`, `syslog.log`, `coap.log`, `modbus.log`,
+  `bgp.log` and `tacacs.log`. `monitor` reports these protocols too, and `conn.log` names
+  their services.
+- `logs --tacacs-secret-file` takes the secret of a TACACS+ server. Without it,
+  `tacacs.log` only tells what kind of question was asked.
+- Policy events for each of them, such as `sip_request`. `login_attempt` covers SIP and
+  TACACS+.
+- `mysql.log` includes sessions with zlib compression.
+
+### Changed
+- Use SwiftFlow 0.17.x and SwiftPacket 0.10.x. `ssl.log` names more cipher suites, and
+  `weird.log` no longer lists valid NTP control messages and SIP keep-alives.
+
 ## [0.41.0] - 2026-12-31
 
 ### Added

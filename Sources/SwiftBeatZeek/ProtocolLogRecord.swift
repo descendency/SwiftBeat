@@ -2,13 +2,15 @@ import Foundation
 import SwiftFlowCore
 
 /// The logs with one line for each command that a client sent, such as an
-/// SMTP `RCPT TO`, an LDAP search or an SQL statement.
+/// SMTP `RCPT TO`, an LDAP search or an SQL statement, and for each message
+/// of syslog and BGP.
 ///
 /// They share their first columns and differ in the named fields after them.
 /// Zeek's own logs for these protocols are laid out differently: `smtp.log`,
 /// for example, has one line for each message.
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
+    case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
 
     public init?(transactionType: String) {
         switch transactionType {
@@ -46,6 +48,30 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case .mysql:
             [("user", .dbUser), ("database", .dbName), ("server_version", .dbServerVersion)]
         case .postgresql: [("user", .dbUser), ("database", .dbName)]
+        case .sip:
+            [
+                ("call_id", .sipCallID), ("from", .sipFrom), ("to", .sipTo), ("user", .sipUser),
+                ("user_agent", .sipUserAgent), ("server", .sipServer),
+            ]
+        case .dhcp:
+            [
+                ("mac", .dhcpClientHardware), ("host_name", .dhcpHostName), ("vendor_class", .dhcpVendorClass),
+                ("assigned_addr", .dhcpAddress), ("server", .dhcpServer), ("lease_time", .dhcpLeaseSeconds),
+            ]
+        case .ntp: [("stratum", .ntpStratum), ("ref_id", .ntpReference)]
+        case .syslog:
+            [
+                ("facility", .syslogFacility), ("severity", .syslogSeverity), ("host", .syslogHost),
+                ("program", .syslogProgram), ("message", .syslogMessage),
+            ]
+        case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
+        case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
+        case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
+        case .tacacs:
+            [
+                ("user", .tacacsUser), ("port", .tacacsPort), ("remote_addr", .tacacsRemoteAddress),
+                ("command", .tacacsCommand), ("message", .tacacsMessage),
+            ]
         case .imap, .pop3, .redis: []
         }
     }

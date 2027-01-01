@@ -98,7 +98,7 @@ struct PolicyTests {
     func packetsIgnored() {
         // A .transaction of an unknown type also yields nothing.
         let event = TransactionEvent(
-            type: "sip", transport: "tcp",
+            type: "gopher", transport: "tcp",
             client: Endpoint(address: "1.1.1.1", port: 1), server: Endpoint(address: "2.2.2.2", port: 25),
             startSeconds: 0, durationMilliseconds: nil, status: .ok,
             query: nil, response: nil, bytesOut: 0, bytesIn: 0

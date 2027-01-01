@@ -11,8 +11,10 @@ struct Logs: AsyncParsableCommand {
             protocol into --log-dir: conn.log, http.log, dns.log, ssl.log,
             x509.log, ssh.log, quic.log, files.log, and weird.log, and one
             line per command in smtp.log, imap.log, pop3.log, ftp.log,
-            smb.log, kerberos.log, ldap.log, mysql.log, postgresql.log, and
-            redis.log. Passwords are left out. Every line carries
+            smb.log, kerberos.log, ldap.log, mysql.log, postgresql.log,
+            redis.log, sip.log, dhcp.log, ntp.log, syslog.log, coap.log,
+            modbus.log, bgp.log, and tacacs.log. Passwords are left out,
+            but a syslog message is copied as it is. Every line carries
             the connection UID, so a request in http.log links back to its
             conn.log record. TSV with a header by default, or JSON lines
             with --json. A protocol with no traffic leaves no file.
@@ -39,6 +41,11 @@ struct Logs: AsyncParsableCommand {
     @Option(name: .customLong("eve"), help: "Also write a Suricata-style EVE JSON file (http/dns/tls/flow events).")
     var eve: String?
 
+    @Option(
+        name: .customLong("tacacs-secret-file"),
+        help: "File with the secret of the TACACS+ server, to show users and commands in tacacs.log.")
+    var tacacsSecretFile: String?
+
     @Argument(parsing: .remaining, help: "BPF filter expression, e.g. 'tcp port 443'.")
     var filter: [String] = []
 
@@ -53,6 +60,13 @@ struct Logs: AsyncParsableCommand {
         }
     }
 
+    /// The first line of the file.
+    private static func readSecret(_ path: String) throws -> Data {
+        let secret = try Data(contentsOf: URL(fileURLWithPath: path)).prefix { $0 != 0x0A && $0 != 0x0D }
+        guard !secret.isEmpty else { throw ValidationError("\(path) has no secret in its first line.") }
+        return Data(secret)
+    }
+
     func run() async throws {
         let expression = filter.isEmpty ? nil : filter.joined(separator: " ")
         let interfaceName = interface
@@ -63,7 +77,8 @@ struct Logs: AsyncParsableCommand {
 
         // The logging pass is the one that also writes weird.log, so it
         // turns on the per-packet anomaly detection the other commands skip.
-        let analysis = AnalysisEngine(weirdDetection: true)
+        let analysis = AnalysisEngine(
+            weirdDetection: true, tacacsSecret: try tacacsSecretFile.map(Self.readSecret))
 
         let captureTask = Task { () -> LogSet.Counts in
             let logs = LogSet(directory: directory, format: format, evePath: evePath)

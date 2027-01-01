@@ -302,6 +302,13 @@ enum PcapFixture {
         return url
     }
 
+    /// A datagram from 10.0.0.2 to 10.0.0.9.
+    static func udpFrame(port: UInt16, payload: [UInt8]) -> [UInt8] {
+        frame(
+            proto: 17, source: (10, 0, 0, 2), sourcePort: 40000, destination: (10, 0, 0, 9), destinationPort: port,
+            payload: payload)
+    }
+
     // MARK: Frame assembly
 
     private typealias IPv4Address = (UInt8, UInt8, UInt8, UInt8)
