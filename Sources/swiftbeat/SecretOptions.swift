@@ -10,10 +10,16 @@ struct SecretOptions: ParsableArguments {
             "File with the keys of connections, to read what is inside them.",
             discussion: """
                 The lines of SSLKEYLOGFILE for TLS, DTLS and QUIC, <cookie> SHARED_SECRET <secret>
-                for SSH, SMB_SESSION <session ID> <key> for SMB, and TACACS_SECRET <text>. The file
-                is read once at the start.
+                for SSH, SMB_SESSION <session ID> <key> for SMB, KERBEROS_KEY <encryption type> <key>
+                and NTLM_HASH <password hash> for LDAP that a login seals, and TACACS_SECRET <text>.
+                The file is read once at the start.
                 """))
     var keyLog: String?
+
+    @Option(
+        name: .customLong("keytab"),
+        help: "Kerberos keytab file with the keys of LDAP servers, to read what logins to them seal.")
+    var keytab: String?
 
     @Option(
         name: .customLong("tacacs-secret-file"),
@@ -24,8 +30,16 @@ struct SecretOptions: ParsableArguments {
         var secrets = SessionSecrets()
         if let keyLog {
             secrets = SessionSecrets.parse(String(decoding: try Data(contentsOf: URL(fileURLWithPath: keyLog)), as: UTF8.self))
-            guard secrets.tls != nil || secrets.ssh != nil || !secrets.smb.isEmpty || secrets.tacacs != nil else {
+            guard
+                secrets.tls != nil || secrets.ssh != nil || !secrets.smb.isEmpty || secrets.tacacs != nil
+                    || !secrets.kerberos.isEmpty || !secrets.ntlm.isEmpty
+            else {
                 throw ValidationError("\(keyLog) has no keys.")
+            }
+        }
+        if let keytab {
+            guard secrets.add(keytab: try Data(contentsOf: URL(fileURLWithPath: keytab))) else {
+                throw ValidationError("\(keytab) has no Kerberos keys.")
             }
         }
         if let path = tacacsSecretFile {
