@@ -117,6 +117,65 @@ struct CommandLogTests {
             [.krbErrorCode: "25", .krbClient: "ann"]), nil, nil)
     }
 
+    @Test("Logins of phones and network devices")
+    func deviceLogins() {
+        func login(_ transaction: Transaction) -> [PolicyValue?] {
+            let event = events(transaction).first { $0.name == "login_attempt" }
+            return [event?["user"], event?["success"]]
+        }
+        let register = { (answer: String, user: String?) in
+            self.transaction(
+                "sip", "REGISTER sip:x.test", answer, answer.hasPrefix("2") ? .ok : .error,
+                user.map { [.sipUser: $0] } ?? [:])
+        }
+        #expect(login(register("401 Unauthorized", nil)) == [nil, nil])
+        #expect(login(register("200 OK", "ann")) == [.string("ann"), .bool(true)])
+        #expect(login(register("403 Forbidden", "ann")) == [.string("ann"), .bool(false)])
+        // A busy phone does not refuse the caller.
+        #expect(login(register("486 Busy Here", "ann")) == [.string("ann"), .bool(true)])
+        #expect(
+            login(transaction("tacacs", "authentication ann", "fail", .error, [.tacacsUser: "ann"]))
+                == [.string("ann"), .bool(false)])
+        #expect(login(transaction("tacacs", "authentication", "hidden")) == [nil, nil])
+        #expect(login(transaction("tacacs", "authorization ann show", "pass-add")) == [nil, nil])
+    }
+
+    @Test("Syslog over UDP and TACACS+ with its secret reach their logs")
+    func infrastructure() async throws {
+        let ack = PcapFixture.TCPFlags(ack: true)
+        let message = Array("<34>Oct 11 22:14:15 web1 su: failed".utf8)
+        func tcp(_ sequence: UInt32, _ bytes: [UInt8], _ flags: PcapFixture.TCPFlags, client: Bool = true) -> [UInt8] {
+            PcapFixture.tcpFrame(
+                fromClient: client, seq: sequence, ack: client ? 5001 : 1001, flags: flags, payload: bytes,
+                serverPort: 49)
+        }
+        // An accounting request in the clear. The secret is not needed for it, but must do no harm.
+        let body: [UInt8] = [2, 6, 1, 1, 1, 3, 0, 0, 0] + Array("ann".utf8)
+        let request: [UInt8] = [0xC0, 3, 1, 1, 0, 0, 0, 5, 0, 0, 0, UInt8(body.count)] + body
+        let frames = [
+            tcp(1000, [], .init(syn: true)), tcp(5000, [], .init(syn: true, ack: true), client: false),
+            tcp(1001, request, ack), tcp(5001, [0xC0, 3, 2, 1, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 0, 1], ack, client: false),
+            PcapFixture.udpFrame(port: 514, payload: message),
+        ]
+        let directory = NSTemporaryDirectory() + "sblogs-\(UUID().uuidString)"
+        let url = try PcapFixture.write(frames: frames)
+        defer {
+            try? FileManager.default.removeItem(atPath: directory)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let logs = LogSet(directory: directory, format: .json)
+        let engine = AnalysisEngine(tacacsSecret: Data("secret".utf8))
+        _ = try await engine.run(openFileSource(path: url.path, filter: nil).packets(), logs: logs)
+        logs.close()
+        #expect(logs.totals.protocols == ["tacacs": 1, "syslog": 1])
+        let text = try String(contentsOfFile: directory + "/tacacs.log", encoding: .utf8)
+        #expect(text.contains(#""request":"accounting start ann""#))
+        let lines = try String(contentsOfFile: directory + "/syslog.log", encoding: .utf8)
+        #expect(lines.contains(#""program":"su""#))
+        let connections = try String(contentsOfFile: directory + "/conn.log", encoding: .utf8)
+        #expect(connections.contains(#""service":"syslog""#))
+    }
+
     @Test("Private and link-local addresses are local")
     func local() {
         for address in ["10.1.2.3", "127.0.0.1", "172.16.0.1", "172.31.255.1", "192.168.1.1", "169.254.1.1",

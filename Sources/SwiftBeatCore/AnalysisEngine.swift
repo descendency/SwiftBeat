@@ -15,9 +15,13 @@ public struct AnalysisEngine: Sendable {
     }
 
     private let weirdDetection: Bool
+    private let tacacsSecret: Data?
 
-    public init(weirdDetection: Bool = false) {
+    /// - Parameter tacacsSecret: what network devices share with their TACACS+
+    ///   server. Without it, the contents of TACACS+ are hidden.
+    public init(weirdDetection: Bool = false, tacacsSecret: Data? = nil) {
         self.weirdDetection = weirdDetection
+        self.tacacsSecret = tacacsSecret
     }
 
     /// - Parameter streamHandler: receives the reassembled TCP streams, after
@@ -29,7 +33,7 @@ public struct AnalysisEngine: Sendable {
         streamHandler: (@Sendable (TCPStreamEvent, Date) -> Void)? = nil
     ) async throws -> Summary where Source.Element == CapturedPacket {
         let engine = SwiftFlowCore.FlowEngine(
-            analyzers: standardAnalyzers(),
+            analyzers: standardAnalyzers(tacacsSecret: tacacsSecret),
             configuration: .init(
                 packetEvents: bus != nil, weirdDetection: weirdDetection,
                 streamEvents: streamHandler != nil)

@@ -57,6 +57,11 @@ events alongside the logs.
   a log with one line for each command: the shared columns, then `duration`,
   `request`, `response`, `outcome` and the fields of the protocol. They do not
   have the layout of Zeek's logs with these names. EVE has no records for them.
+- sip, dhcp, ntp, syslog, coap, modbus, bgp and tacacs have logs with the same layout.
+  The requester is the originator, so it can be the server of the connection. DHCP keeps
+  the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
+  TACACS+ shows users and commands only with `--tacacs-secret-file`. A syslog message is
+  copied as it is, with any password in it.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.
@@ -80,6 +85,7 @@ delivery against a capture. A new analyzer does not automatically get a log.
 | 0.39.x | 0.13.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.40.x | 0.15.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.41.x | 0.16.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.42.x | 0.17.x | 0.10.x | SwiftBeatZeek, SwiftBeatEVE |
 
 SwiftFlow 0.11.x deprecated its own renderer products. If you use those
 products, update the package requirements and imports together. Applications

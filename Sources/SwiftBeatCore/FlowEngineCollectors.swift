@@ -12,8 +12,10 @@ import SwiftFlowCore
 /// Every TCP analyzer of SwiftFlow, for the commands that report transactions.
 /// Mail, FTP, LDAP and database sessions can turn to TLS after a request in the
 /// clear, and only their own analyzers see that. The engine tracks DNS over UDP itself,
-/// so only DNS over TCP needs an analyzer.
-func standardAnalyzers() -> SwiftFlowCore.AnalyzerRegistry {
+/// so only DNS over TCP needs an analyzer. The same goes for SIP and syslog.
+///
+/// - Parameter tacacsSecret: what network devices share with their TACACS+ server.
+func standardAnalyzers(tacacsSecret: Data? = nil) -> SwiftFlowCore.AnalyzerRegistry {
     var registry = SwiftFlowCore.AnalyzerRegistry()
     // Both match the opening of HTTP/2, so the more exact one comes first.
     registry.register(SwiftFlowCore.HTTP2ConnectionAnalyzer.self)
@@ -31,6 +33,11 @@ func standardAnalyzers() -> SwiftFlowCore.AnalyzerRegistry {
     registry.register(SwiftFlowCore.SMB2ConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.LDAPConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.KerberosConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.SIPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.SyslogConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.ModbusConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.BGPConnectionAnalyzer.self)
+    registry.registerTACACS(secret: tacacsSecret)
     return registry
 }
 

@@ -163,6 +163,14 @@ extension PolicyEvent {
             guard words.first == "AS-REQ", isOK || event.inspectionText(.krbErrorCode) == "24"
             else { return nil }
             (user, success) = (event.inspectionText(.krbClient), isOK)
+        case "sip":
+            // Without credentials, a refusal only asks for them.
+            guard let name = event.inspectionText(.sipUser) else { return nil }
+            (user, success) = (name, !["401", "403", "407"].contains((event.response ?? "").prefix(3)))
+        case "tacacs":
+            guard words.first == "authentication", let answer = event.response, ["pass", "fail"].contains(answer)
+            else { return nil }
+            (user, success) = (event.inspectionText(.tacacsUser), isOK)
         default:
             return nil
         }
