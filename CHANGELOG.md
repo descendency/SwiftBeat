@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.43.0] - 2027-01-01
+
+### Added
+- `--key-log` for `logs`, `ids` and `notice` reads what is inside encrypted connections:
+  TLS 1.2, TLS 1.3, QUIC, SSH and SMB. `http.log`, `files.log` and the other logs then
+  include it. HTTP/3 requests are in `http.log`.
+- `logs` writes `websocket.log`, `ftp_data.log` and `netflow.log`, and with keys
+  `ssh_auth.log`, `ssh_channel.log`, `ssh_forward.log` and `sftp.log`. `netflow.log` has the
+  flows that routers report with NetFlow 5, NetFlow 9 or IPFIX.
+- `files.log` has the mail messages and attachments of SMTP, IMAP and POP3, files of SMB and
+  FTP, and the name of each file in the new last column `filename`.
+- `conn.log`, `http.log`, `dns.log`, `ssl.log`, `ssh.log`, `quic.log` and the logs of commands
+  have a new last column `details`: an object in JSON, and a list of `name=value` in TSV.
+- `login_attempt` covers MySQL and PostgreSQL, and SSH if its keys are given.
+
+### Changed
+- Use SwiftFlow 0.18.x. `mysql.log` and `postgresql.log` have a line for each login and command.
+- With keys, `conn.log` names the protocol inside an encrypted connection, such as `http`.
+- `logs` needs 7 to 8% more processor time for office and web traffic. It is up to 40% more where
+  mail and files of SMB and FTP prevail, because these files are now read and hashed.
+
 ## [0.42.0] - 2026-12-31
 
 ### Added

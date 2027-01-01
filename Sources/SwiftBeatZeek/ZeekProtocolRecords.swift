@@ -16,6 +16,8 @@ public struct HTTPLogRecord: Codable, Sendable, Equatable {
     public var userAgent: String?
     public var statusCode: Int?
     public var duration: Double?
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -27,11 +29,12 @@ public struct HTTPLogRecord: Codable, Sendable, Equatable {
         case userAgent = "user_agent"
         case statusCode = "status_code"
         case duration
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-        "method", "host", "uri", "user_agent", "status_code", "duration",
+        "method", "host", "uri", "user_agent", "status_code", "duration", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -45,11 +48,12 @@ public struct HTTPLogRecord: Codable, Sendable, Equatable {
         line.add(userAgent)
         line.add(statusCode)
         line.add(seconds: duration)
+        line.add(details)
         return line.text
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
-        guard transaction.type == "http" || transaction.type == "http2" else { return nil }
+        guard ["http", "http2", "http3"].contains(transaction.type) else { return nil }
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description
@@ -62,6 +66,7 @@ public struct HTTPLogRecord: Codable, Sendable, Equatable {
         userAgent = transaction.bufferText(.httpUserAgent)
         statusCode = transaction.bufferText(.httpStatus).flatMap(Int.init)
         duration = transaction.latency.map(seconds)
+        details = transaction.details.isEmpty ? nil : transaction.details
     }
 }
 
@@ -83,6 +88,8 @@ public struct DNSLogRecord: Codable, Sendable, Equatable {
     public var answers: [String]?
     /// Answer TTLs, parallel to `answers` (Zeek's `TTLs`).
     public var ttls: [Double]?
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -95,11 +102,12 @@ public struct DNSLogRecord: Codable, Sendable, Equatable {
         case responseCode = "rcode"
         case answers
         case ttls = "TTLs"
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-        "proto", "query", "qtype", "rcode", "answers", "TTLs",
+        "proto", "query", "qtype", "rcode", "answers", "TTLs", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -113,11 +121,13 @@ public struct DNSLogRecord: Codable, Sendable, Equatable {
         line.add(responseCode)
         line.add(answers)
         line.add(seconds: ttls)
+        line.add(details)
         return line.text
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
         guard transaction.type == "dns" else { return nil }
+        details = transaction.details.isEmpty ? nil : transaction.details
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description
@@ -154,6 +164,8 @@ public struct SSLLogRecord: Codable, Sendable, Equatable {
     /// Leaf-certificate identity (TLS ≤ 1.2; nil when encrypted).
     public var subject: String?
     public var issuer: String?
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -166,12 +178,13 @@ public struct SSLLogRecord: Codable, Sendable, Equatable {
         case nextProtocol = "next_protocol"
         case ja3, ja3s
         case subject, issuer
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
         "version", "cipher", "server_name", "next_protocol", "ja3", "ja3s",
-        "subject", "issuer",
+        "subject", "issuer", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -187,11 +200,13 @@ public struct SSLLogRecord: Codable, Sendable, Equatable {
         line.add(ja3s)
         line.add(subject)
         line.add(issuer)
+        line.add(details)
         return line.text
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
         guard transaction.type == "tls" || transaction.type == "dtls" else { return nil }
+        details = transaction.details.isEmpty ? nil : transaction.details
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description
@@ -234,6 +249,8 @@ public struct SSHLogRecord: Codable, Sendable, Equatable {
     public var server: String?
     public var hassh: String?
     public var hasshServer: String?
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -243,11 +260,12 @@ public struct SSHLogRecord: Codable, Sendable, Equatable {
         case responderPort = "id.resp_p"
         case client, server, hassh
         case hasshServer = "hasshServer"
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-        "client", "server", "hassh", "hasshServer",
+        "client", "server", "hassh", "hasshServer", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -259,11 +277,13 @@ public struct SSHLogRecord: Codable, Sendable, Equatable {
         line.add(server)
         line.add(hassh)
         line.add(hasshServer)
+        line.add(details)
         return line.text
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
         guard transaction.type == "ssh" else { return nil }
+        details = transaction.details.isEmpty ? nil : transaction.details
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description
@@ -291,6 +311,8 @@ public struct QUICLogRecord: Codable, Sendable, Equatable {
     public var serverName: String?
     public var nextProtocol: String?
     public var ja4: String?
+    /// What else the messages say, by the names of the standards.
+    public var details: ProtocolDetails?
 
     private enum CodingKeys: String, CodingKey {
         case ts, uid
@@ -302,11 +324,12 @@ public struct QUICLogRecord: Codable, Sendable, Equatable {
         case serverName = "server_name"
         case nextProtocol = "next_protocol"
         case ja4
+        case details
     }
 
     public static let logHeader = [
         "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-        "version", "server_name", "next_protocol", "ja4",
+        "version", "server_name", "next_protocol", "ja4", "details",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -318,11 +341,13 @@ public struct QUICLogRecord: Codable, Sendable, Equatable {
         line.add(serverName)
         line.add(nextProtocol)
         line.add(ja4)
+        line.add(details)
         return line.text
     }
 
     public init?(transaction: Transaction, time: CaptureTime) {
         guard transaction.type == "quic" else { return nil }
+        details = transaction.details.isEmpty ? nil : transaction.details
         ts = time.start(of: transaction)
         uid = transaction.uid
         originatorAddress = transaction.client.address.description

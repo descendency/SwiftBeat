@@ -60,6 +60,9 @@ public struct TransactionEvent: Codable, Sendable {
         set { files = newValue.map { [$0] } ?? [] }
     }
 
+    /// What else the messages say. Excluded from NDJSON.
+    public var details = ProtocolDetails()
+
     private enum CodingKeys: String, CodingKey {
         case type, transport, client, server, startSeconds
         case durationMilliseconds, status, query, response, bytesOut, bytesIn, uid

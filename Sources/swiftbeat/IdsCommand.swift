@@ -67,6 +67,8 @@ struct Ids: AsyncParsableCommand {
     @Flag(help: "Print rule-loading and per-signature statistics.")
     var stats = false
 
+    @OptionGroup var secrets: SecretOptions
+
     func validate() throws {
         switch (interface, read) {
         case (nil, nil): throw ValidationError("Specify a source: -i <interface> or -r <file.pcap>.")
@@ -84,7 +86,7 @@ struct Ids: AsyncParsableCommand {
         }
         let engine = DetectionEngine(rules: ruleSet.rules, variables: variables)
 
-        let analysis = AnalysisEngine()
+        let analysis = AnalysisEngine(secrets: try secrets.read())
 
         let inactive = engine.stats.deferredForKeyword
         writeStandardError(

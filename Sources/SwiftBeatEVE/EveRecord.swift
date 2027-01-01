@@ -344,7 +344,7 @@ extension EveRecord {
         }
 
         switch transaction.type {
-        case "http", "http2":
+        case "http", "http2", "http3":
             self = common(
                 .http(
                     method: transaction.bufferText(.httpMethod),
@@ -542,9 +542,10 @@ public struct EveEventRenderer: Sendable {
     /// no EVE mapping.
     public func records(for event: FlowEvent) -> [EveRecord] {
         switch event {
-        case .packet, .weird, .activeFlows, .stream:
+        case .packet, .weird, .activeFlows, .stream, .exportedFlow:
             // Suricata emits `flow` records at flow end; packets, live-flow
-            // snapshots, raw stream deliveries, and weirds have no EVE type.
+            // snapshots, raw stream deliveries, weirds and the flows of other
+            // exporters have no EVE type.
             return []
         case .flow(let flow):
             return [EveRecord(flow: flow)]

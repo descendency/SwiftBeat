@@ -32,7 +32,7 @@ public enum RuleProtocol: Equatable, Sendable {
         case "udp": self = .udp
         case "icmp", "icmpv4", "icmpv6": self = .icmp
         case "ip": self = .ip
-        case "http", "http2": self = .http
+        case "http", "http2", "http3": self = .http
         case "dns": self = .dns
         case "tls", "ssl": self = .tls
         default: self = .other(token.lowercased())

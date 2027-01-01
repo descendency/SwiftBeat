@@ -89,6 +89,10 @@ sudo swift run swiftbeat monitor -i en0 \\
 # Write typed logs for every protocol into a folder.
 swift run swiftbeat logs -r capture.pcap --log-dir logs
 
+# Include what is inside encrypted connections, with the keys of the
+# session (SSLKEYLOGFILE, and lines for SSH and SMB).
+swift run swiftbeat logs -r capture.pcap --key-log keys.txt --log-dir logs
+
 # Look for attacks: patterns across many events, and content.
 swift run swiftbeat notice -r capture.pcap --policy policy/detect.policy
 swift run swiftbeat ids -r capture.pcap -S rules/detect.rules
