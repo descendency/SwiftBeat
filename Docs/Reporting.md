@@ -62,6 +62,12 @@ events alongside the logs.
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
   TACACS+ shows users and commands only with `--tacacs-secret-file`. A syslog message is
   copied as it is, with any password in it.
+- `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
+  is an object in JSON, and a list of `name=value` in TSV. `filename` is the last column of files.log.
+- websocket and ftp_data have the same layout as the logs of commands. With `--key-log`, so do
+  ssh_auth, ssh_channel, ssh_forward and sftp, and the other logs include what is inside
+  encrypted connections. HTTP/3 requests are in http.log.
+- netflow.log has the flows that routers report with NetFlow or IPFIX. Zeek has no such log.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.
@@ -86,6 +92,7 @@ delivery against a capture. A new analyzer does not automatically get a log.
 | 0.40.x | 0.15.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.41.x | 0.16.x | 0.7.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.42.x | 0.17.x | 0.10.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.43.x | 0.18.x | 0.10.x | SwiftBeatZeek, SwiftBeatEVE |
 
 SwiftFlow 0.11.x deprecated its own renderer products. If you use those
 products, update the package requirements and imports together. Applications
