@@ -78,11 +78,12 @@ extension PolicyEvent {
             for file in transaction.files {
                 events.append(fileHash(transaction, file: file, ts: ts))
             }
+            events += contentEvents(transaction, ts: ts)
             return events
         }
     }
 
-    private static func endpointFields(
+    static func endpointFields(
         client: Endpoint, server: Endpoint
     ) -> [String: PolicyValue] {
         [

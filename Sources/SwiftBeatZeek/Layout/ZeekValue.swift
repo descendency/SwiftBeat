@@ -14,6 +14,7 @@ public enum ZeekValue: Sendable, Hashable {
     case intervals([Double])
 
     var text: String? { if case .text(let text) = self { text } else { nil } }
+    var seconds: Double? { if case .seconds(let seconds) = self { seconds } else { nil } }
 
     fileprivate func append(to line: inout TSVLine) {
         switch self {

@@ -68,7 +68,9 @@ public struct ZeekLayout: Sendable {
             return rest(of: flow.uid) + [connection(flow)]
         case .transaction(let transaction, let time):
             return rows(for: transaction, time)
-        case .file(let event): return [file(event)]
+        case .file(let event):
+            let row = file(event)
+            return [row] + Self.contentRows(of: event.file, at: row["ts"]?.seconds ?? 0)
         case .weird(let weird): return [Self.weird(weird)]
         default: return nil
         }
@@ -108,9 +110,9 @@ public struct ZeekLayout: Sendable {
             }
             return [Self.http(transaction, time, depth: depth)]
         case "dns": return [Self.dns(transaction, time)]
-        case "tls", "dtls": return [Self.ssl(transaction, time)] + certificateRows(of: transaction, time)
+        case "tls", "dtls": return [Self.ssl(transaction, time)] + certificateRows(of: transaction, time) + stapledRows(of: transaction, time)
         case "ssh": return [ssh(transaction, time)]
-        case "quic": return [Self.quic(transaction, time)] + certificateRows(of: transaction, time)
+        case "quic": return [Self.quic(transaction, time)] + certificateRows(of: transaction, time) + stapledRows(of: transaction, time)
         case "smtp": return mails[transaction.uid ?? "", default: ZeekMail()].rows(for: transaction, time)
         case "ftp": return transfers[transaction.uid ?? "", default: ZeekFTP()].rows(for: transaction, time)
         case "ftp-data":

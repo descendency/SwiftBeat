@@ -76,6 +76,21 @@ extension ZeekLayout {
                 missing_bytes:count overflow_bytes:count timedout:bool parent_fuid:string md5:string
                 sha1:string sha256:string extracted:string extracted_cutoff:bool extracted_size:count
                 """),
+            ZeekSchema(
+                "pe",
+                """
+                ts:time id:string machine:string compile_ts:time os:string subsystem:string is_exe:bool
+                is_64bit:bool uses_aslr:bool uses_dep:bool uses_code_integrity:bool uses_seh:bool
+                has_import_table:bool has_export_table:bool has_cert_table:bool has_debug_data:bool
+                section_names:vector[string]
+                """),
+            ZeekSchema(
+                "ocsp",
+                """
+                ts:time id:string hashAlgorithm:string issuerNameHash:string issuerKeyHash:string
+                serialNumber:string certStatus:string revoketime:time revokereason:string thisUpdate:time
+                nextUpdate:time
+                """),
             ZeekSchema("weird", "\(connection) name:string addl:string notice:bool peer:string source:string"),
             ZeekSchema(
                 "notice",

@@ -7,6 +7,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ## [Unreleased]
 
 ### Added
+- `pe.log`: the headers of Windows programs in files of every protocol, with machine, compile time,
+  protections, tables and sections. The policy event is `file_pe`.
+- `ocsp.log`: questions whether certificates were revoked and their answers, over HTTP or stapled to a TLS or
+  QUIC handshake. The policy event is `ocsp_status`.
+- `logs --layout zeek` writes both with Zeek's columns, and lists stapled answers in `files.log`.
 - `dnp3.log` for DNP3 over TCP and UDP, which control centers of power and water networks speak, with
   the objects, indications, commands and files of each request in `details`. Policies get `dnp3_request`, and rules
   can name `dnp3`. With `--layout zeek` the log has Zeek's columns.

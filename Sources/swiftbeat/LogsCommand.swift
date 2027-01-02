@@ -16,6 +16,8 @@ struct Logs: AsyncParsableCommand {
             redis.log, sip.log, dhcp.log, ntp.log, syslog.log, coap.log,
             modbus.log, dnp3.log, bgp.log, tacacs.log, radius.log, snmp.log, ntlm.log,
             websocket.log and ftp_data.log.
+            pe.log has the headers of Windows programs in files, and ocsp.log
+            what was asked and answered about revoked certificates.
             netflow.log has the flows that routers reported with NetFlow or
             IPFIX, sflow.log the packets that switches sampled with sFlow,
             and sflow_counters.log the counters of their interfaces. Passwords are left out, but a syslog message is copied as

@@ -60,6 +60,9 @@ public struct TransactionEvent: Codable, Sendable {
         set { files = newValue.map { [$0] } ?? [] }
     }
 
+    /// Questions and answers about revoked certificates. Excluded from NDJSON.
+    public var ocsp: [OCSPExchange] = []
+
     /// What else the messages say. Excluded from NDJSON.
     public var details = ProtocolDetails()
 
