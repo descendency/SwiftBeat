@@ -11,6 +11,8 @@ import SwiftFlowCore
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
     case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
+    /// Remote desktops, and their connections over UDP.
+    case rdp, rdpeudp
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -79,6 +81,12 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
             ]
         case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
         case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
+        case .rdp:
+            [
+                ("cookie", .rdpCookie), ("security", .rdpSecurity), ("client_name", .rdpClientName),
+                ("client_build", .rdpClientBuild), ("encryption", .rdpEncryption), ("user", .rdpUser),
+            ]
+        case .rdpeudp: []
         case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
         case .ftpData: [("arg", .ftpFilename)]
         case .tacacs:

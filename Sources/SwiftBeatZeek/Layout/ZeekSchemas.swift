@@ -173,6 +173,15 @@ extension ZeekLayout {
                 \(connection) version:count mode:count req_code:count sequence:count implementation:count
                 auth_bit:bool err:count data:string
                 """),
+            ZeekSchema(
+                "rdp",
+                """
+                \(connection) cookie:string result:string security_protocol:string
+                client_channels:vector[string] keyboard_layout:string client_build:string client_name:string
+                client_dig_product_id:string desktop_width:count desktop_height:count
+                requested_color_depth:string cert_type:string cert_count:count cert_permanent:bool
+                encryption_level:string encryption_method:string
+                """),
             ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
             ZeekSchema("syslog", "\(connection) proto:enum facility:string severity:string message:string"),
             ZeekSchema(

@@ -358,10 +358,10 @@ public struct X509LogRecord: Codable, Sendable, Equatable {
         sanDNS = certificate.sanDNS
     }
 
-    /// The records for a TLS, DTLS or QUIC transaction's certificate chain, in wire
+    /// The records for a TLS, DTLS, QUIC or RDP transaction's certificate chain, in wire
     /// order (leaf first); empty for events without certificates.
     public static func records(transaction: Transaction, time: CaptureTime) -> [X509LogRecord] {
-        guard ["tls", "dtls", "quic"].contains(transaction.type) else { return [] }
+        guard ["tls", "dtls", "quic", "rdp"].contains(transaction.type) else { return [] }
         return transaction.certificates.map {
             X509LogRecord(certificate: $0, uid: transaction.uid, date: time.wallClock)
         }
