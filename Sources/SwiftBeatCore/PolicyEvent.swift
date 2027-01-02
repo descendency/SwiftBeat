@@ -190,6 +190,14 @@ extension PolicyEvent {
             guard words.first == "authentication", let answer = event.response, ["pass", "fail"].contains(answer)
             else { return nil }
             (user, success) = (event.inspectionText(.tacacsUser), isOK)
+        case "radius":
+            // A challenge asks for the next step.
+            guard let answer = event.response, ["Access-Accept", "Access-Reject"].contains(answer) else { return nil }
+            (user, success) = (event.inspectionText(.radiusUser), isOK)
+        case "ntlm":
+            // SMB and LDAP raise the event themselves.
+            guard event.details["carrier"] == ["http"] else { return nil }
+            (user, success) = (event.inspectionText(.ntlmUser), isOK)
         default:
             return nil
         }
@@ -211,6 +219,12 @@ extension PolicyEvent {
             .first(where: { $0.prefix(name.count).lowercased() == name })
         else { return nil }
         let parts = line.dropFirst(name.count).split(separator: " ")
+        // NTLM takes several requests, and has a transaction of its own.
+        if parts.count == 2, ["ntlm", "negotiate"].contains(parts[0].lowercased()),
+            Data(base64Encoded: String(parts[1]))?.range(of: Data("NTLMSSP\0".utf8)) != nil
+        {
+            return nil
+        }
         guard parts.count == 2, parts[0].lowercased() == "basic",
             let decoded = Data(base64Encoded: String(parts[1])),
             let colon = decoded.firstIndex(of: UInt8(ascii: ":"))

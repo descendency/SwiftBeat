@@ -23,6 +23,8 @@ public struct ZeekLayout: Sendable {
     private var transfers: [String: ZeekFTP] = [:]
     private var shares: [String: ZeekSMB] = [:]
     private var leases = ZeekDHCP()
+    var accesses: [String: ZeekRADIUS] = [:]
+    var managements: [String: ZeekSNMP] = [:]
     /// When each certificate was last logged. Zeek logs one again after a day.
     private var certificates: [String: Double] = [:]
     private static let maxCertificates = 100_000
@@ -78,6 +80,7 @@ public struct ZeekLayout: Sendable {
     /// The records of what had no end when the capture ended.
     public mutating func finish() -> [ZeekRow] {
         leases.finish() + (mails.keys.sorted() + transfers.keys.sorted()).flatMap { rest(of: $0) }
+            + (accesses.keys.sorted() + managements.keys.sorted()).flatMap { rest(of: $0) }
     }
 
     /// The records that wait for more from a connection.
@@ -85,6 +88,8 @@ public struct ZeekLayout: Sendable {
         var rows: [ZeekRow] = []
         if var mail = mails.removeValue(forKey: uid) { rows += mail.finish() }
         if var transfer = transfers.removeValue(forKey: uid) { rows += transfer.finish() }
+        if let access = accesses.removeValue(forKey: uid) { rows += access.rest }
+        if let management = managements.removeValue(forKey: uid) { rows.append(management.finished) }
         return rows
     }
 
@@ -110,6 +115,9 @@ public struct ZeekLayout: Sendable {
         case "smb": return shares[transaction.uid ?? "", default: ZeekSMB()].rows(for: transaction, time)
         case "sip": return Self.sip(transaction, time)
         case "ntp": return Self.ntp(transaction, time)
+        case "radius": return radius(transaction, time)
+        case "snmp": return snmp(transaction, time)
+        case "ntlm": return [Self.ntlm(transaction, time)]
         case "modbus": return Self.modbus(transaction, time)
         case "syslog": return [Self.syslog(transaction, time)]
         case "websocket": return [Self.websocket(transaction, time)]
@@ -172,14 +180,15 @@ public struct ZeekLayout: Sendable {
 
     private static func service(_ flow: Flow) -> String? {
         guard !flow.services.isEmpty else { return nil }
-        return flow.services.map { name in
+        let services = withNTLMFirst(flow.services).map { name in
             switch name {
             case "ldap": flow.transport == .udp ? "ldap_udp" : "ldap_tcp"
             case "krb5": flow.transport == .udp ? "krb" : "krb_tcp"
             case "pgsql": "postgresql"
             default: name
             }
-        }.joined(separator: ",")
+        }
+        return services.isEmpty ? nil : services.joined(separator: ",")
     }
 }
 
