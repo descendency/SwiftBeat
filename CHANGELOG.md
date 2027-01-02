@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.46.0] - 2027-01-02
+
 ### Added
 - `logs --layout zeek` writes the logs as Zeek 9 does, with its columns, types, values and file
   headers, so that `zeek-cut` and other tools for Zeek's logs read them. These logs have Zeek's columns: `conn`, `http`,
