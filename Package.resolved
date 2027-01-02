@@ -1,5 +1,5 @@
 {
-  "originHash" : "30e01325c8aed7acc9748e66b4e1c75ad491027bf6c2dc81f7a5dc7afa1e21d4",
+  "originHash" : "e40d6ff259a26434777b2552f5e4c50ee9268b7e3e70fe1dbd5f28f246d94325",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/descendency/SwiftFlow.git",
       "state" : {
-        "revision" : "f31c698b673576008dee22cc5027679ccbf5134a",
-        "version" : "0.21.0"
+        "revision" : "fd233a5ac44b76c4cd25424daf70ba5abeb0d241",
+        "version" : "0.22.0"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/descendency/SwiftPacket.git",
       "state" : {
-        "revision" : "46baf8128bb307ae3b8019544d8a8fedcf30b3e2",
-        "version" : "0.11.1"
+        "revision" : "c0157505e19fd13daec9d4daec07144a5151f03b",
+        "version" : "0.12.0"
       }
     }
   ],

@@ -19,8 +19,8 @@ let package = Package(
         .executable(name: "swiftbeat", targets: ["swiftbeat"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/descendency/SwiftPacket.git", .upToNextMinor(from: "0.11.1")),
-        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.21.0")),
+        .package(url: "https://github.com/descendency/SwiftPacket.git", .upToNextMinor(from: "0.12.0")),
+        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.22.0")),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
     ],
     targets: [

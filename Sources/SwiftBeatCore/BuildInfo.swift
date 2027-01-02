@@ -4,7 +4,7 @@
 /// instantiated, so it exists purely to group these constants.
 public enum BuildInfo {
     /// The current SwiftBeat version, following semantic versioning.
-    public static let version = "0.46.0"
+    public static let version = "0.47.0"
 
     /// A single-line description used by the CLI's `--version` output.
     public static let banner = "swiftbeat \(version)"
