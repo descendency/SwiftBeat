@@ -53,8 +53,9 @@ struct IndustrialLogTests {
             return block + [UInt8(~sum & 0xff), UInt8(~sum >> 8)]
         }
         precondition(body.count < 16)
-        return sealed([5, 0x64, UInt8(body.count + 6), fromMaster ? 0xc4 : 0x44] + (fromMaster ? [10, 0, 1, 0] : [1, 0, 10, 0]))
-            + sealed([0xc0] + body)
+        let control: [UInt8] = [5, 0x64, UInt8(body.count + 6), fromMaster ? 0xc4 : 0x44]
+        let addresses: [UInt8] = fromMaster ? [10, 0, 1, 0] : [1, 0, 10, 0]
+        return sealed(control + addresses) + sealed([0xc0] + body)
     }
 
     private var session: [(client: Bool, bytes: [UInt8])] {
@@ -96,7 +97,11 @@ struct IndustrialLogTests {
 
     @Test("Each Modbus host has one line, and each changed register")
     func registers() async throws {
-        let steps = read(1, [5, 6]) + read(2, [5, 6]) + read(3, [5, 7, 1]) + read(4, [8]) + [(true, modbus(5, [3, 0, 99, 0, 1]))]
+        var steps = read(1, [5, 6])
+        steps += read(2, [5, 6])
+        steps += read(3, [5, 7, 1])
+        steps += read(4, [8])
+        steps.append((true, modbus(5, [3, 0, 99, 0, 1])))
         let all = try await logs(steps, port: 502, layout: .zeek)
         let hosts = (all["known_modbus.log"] ?? []).map { (line: String) in line.split(separator: "\t").last! }
         #expect(hosts == ["Known::MODBUS_MASTER", "Known::MODBUS_SLAVE"])

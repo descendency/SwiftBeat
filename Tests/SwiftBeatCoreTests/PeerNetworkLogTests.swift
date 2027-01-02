@@ -35,8 +35,9 @@ struct PeerNetworkLogTests {
     /// A question for `FILES<20>`, a query of the hash table, and a request to a tracker.
     private func logs(_ make: (String) throws -> LogSet) async throws -> (String) -> String {
         let name = Array("FILES".utf8) + [UInt8](repeating: 0x20, count: 11)
+        let encoded: [UInt8] = name.flatMap { (byte: UInt8) -> [UInt8] in [0x41 + byte >> 4, 0x41 + byte & 15] }
         let question: [UInt8] =
-            [0, 7, 1, 0x10, 0, 1, 0, 0, 0, 0, 0, 0, 32] + name.flatMap { [0x41 + $0 >> 4, 0x41 + $0 & 15] } + [0, 0, 32, 0, 1]
+            joined([0, 7, 1, 0x10, 0, 1, 0, 0, 0, 0, 0, 0, 32], encoded, [0, 0, 32, 0, 1])
         let hash = (1...20).map { "%" + ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
         let announce = Array("GET /announce?info_hash=\(hash)&peer_id=-TR4050-abcdefghijkl&port=1&left=0 HTTP/1.1\r\nHost: t\r\n\r\n".utf8)
         let answer = Array("HTTP/1.1 200 OK\r\nContent-Length: 25\r\n\r\nd8:intervali60e5:peers0:e".utf8)

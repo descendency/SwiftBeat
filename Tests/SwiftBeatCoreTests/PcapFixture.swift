@@ -433,3 +433,6 @@ extension [UInt8] {
         append(UInt8((value >> 24) & 0xFF))
     }
 }
+
+/// Parts put together. A long chain of `+` takes older compilers too long to check.
+func joined(_ parts: [UInt8]...) -> [UInt8] { parts.flatMap { $0 } }
