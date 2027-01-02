@@ -43,6 +43,10 @@ struct PrefilterIndex: Sendable {
         self.matchers = byBuffer.mapValues { MultiPatternMatcher(patterns: $0) }
     }
 
+    init(_ rules: [(rule: Rule, pcre: [CompiledPCRE])]) {
+        self.init(rules: rules.map(\.rule), compiledPCREs: rules.map(\.pcre))
+    }
+
     /// Ascending indices of rules that could match, given a buffer
     /// provider. Always includes the unconditional rules.
     func candidateIndices(buffer provider: (BufferKind) -> [UInt8]?) -> [Int] {
@@ -61,6 +65,10 @@ struct PrefilterIndex: Sendable {
 
     /// Rules in this bucket that carry a usable fast pattern.
     var fastPatternCount: Int { rules.count - unconditional.count }
+
+    func fastPatternCount(where isCounted: (Rule) -> Bool) -> Int {
+        rules.count(where: isCounted) - unconditional.count { isCounted(rules[$0]) }
+    }
 
     /// Selects a rule's fast pattern: an explicitly flagged positive
     /// content if present, otherwise the longest positive content. Nil

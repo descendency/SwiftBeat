@@ -98,6 +98,12 @@ swift run swiftbeat logs -r capture.pcap --key-log keys.txt --log-dir logs
 swift run swiftbeat notice -r capture.pcap --policy policy/detect.policy
 swift run swiftbeat ids -r capture.pcap -S rules/detect.rules
 
+# A rule can name any protocol that the logs cover, and `pass` rules suppress
+# the alerts of other rules:
+#   alert ssh any any -> $HOME_NET any (msg:"Paramiko"; ssh.software; content:"paramiko"; sid:1;)
+#   pass ip 10.0.0.9 any -> any any (msg:"Our own scanner"; sid:2;)
+# `ids` says how many rules use something that is not supported.
+
 # Clean NDJSON on stdout (summary goes to stderr).
 swift run swiftbeat http -r capture.pcap --json --quiet --output-file out.ndjson
 ```

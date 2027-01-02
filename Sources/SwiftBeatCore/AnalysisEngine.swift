@@ -2,6 +2,9 @@ import Foundation
 import SwiftPacketCore
 import SwiftFlowCore
 
+/// Frames that no protocol could be read from, so the logs have nothing of them.
+public typealias UnreadFrames = SwiftFlowCore.UnreadFrames
+
 /// What opens encrypted connections, from a file of keys.
 public typealias SessionSecrets = SwiftFlowCore.SessionSecrets
 
@@ -15,6 +18,8 @@ public struct AnalysisEngine: Sendable {
         public var inspected = 0
         public var transactions = 0
         public var connections = 0
+        /// Frames with a link layer or protocol that the decoder does not know.
+        public var unread = UnreadFrames()
     }
 
     private let weirdDetection: Bool
@@ -62,7 +67,8 @@ public struct AnalysisEngine: Sendable {
             packets: flowSummary.packets,
             inspected: inspected.value,
             transactions: flowSummary.transactions,
-            connections: flowSummary.flows
+            connections: flowSummary.flows,
+            unread: flowSummary.unread
         )
     }
 }

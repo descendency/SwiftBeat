@@ -19,8 +19,9 @@ public enum RuleAction: String, Equatable, Sendable {
 }
 
 /// The rule's protocol field. Transport/network protocols and the
-/// app-layer protocols SwiftBeat can already analyze are typed; anything
-/// else is kept verbatim so unfamiliar rules still parse.
+/// app-layer protocols with many buffers are typed; anything else is kept
+/// by name, so unfamiliar rules still parse. `isSupported` tells which of
+/// those names SwiftBeat can recognize in traffic.
 public enum RuleProtocol: Equatable, Sendable {
     case tcp, udp, icmp, ip
     case http, dns, tls
@@ -35,6 +36,9 @@ public enum RuleProtocol: Equatable, Sendable {
         case "http", "http2", "http3": self = .http
         case "dns": self = .dns
         case "tls", "ssl": self = .tls
+        // Names of the same protocol in logs and in Zeek.
+        case "kerberos": self = .other("krb5")
+        case "postgresql", "postgres": self = .other("pgsql")
         default: self = .other(token.lowercased())
         }
     }
@@ -57,7 +61,34 @@ public enum RuleProtocol: Equatable, Sendable {
     public var isApplicationLayer: Bool {
         switch self {
         case .http, .dns, .tls: true
+        case .other: isSupported
         default: false
+        }
+    }
+
+    /// False for protocols that nothing recognizes, such as `nfs`. Their
+    /// rules cannot match.
+    public var isSupported: Bool {
+        if case .other(let name) = self { return Self.analyzed.contains(name) }
+        return true
+    }
+
+    /// The protocols without a case of their own that SwiftFlow analyzes.
+    private static let analyzed: Set<String> = [
+        "ssh", "smb", "smtp", "imap", "pop3", "ftp", "ftp-data", "ldap", "krb5", "mysql", "pgsql", "redis",
+        "sip", "dhcp", "ntp", "syslog", "coap", "modbus", "bgp", "tacacs", "websocket", "quic", "dtls",
+    ]
+
+    /// The protocol of an analyzer's event, `nil` if no rule can name it.
+    init?(eventType: String) {
+        switch eventType {
+        case "http", "http2", "http3": self = .http
+        case "dns": self = .dns
+        case "tls": self = .tls
+        case "ssh-auth", "ssh-channel", "ssh-forward", "sftp": self = .other("ssh")
+        default:
+            guard Self.analyzed.contains(eventType) else { return nil }
+            self = .other(eventType)
         }
     }
 }
@@ -156,6 +187,10 @@ public enum BufferKind: Hashable, Sendable {
     /// `tls.cert_subject` / `tls.cert_issuer` / `tls.cert_serial` /
     /// `tls.cert_fingerprint` — leaf-certificate facts (TLS ≤ 1.2).
     case certSubject, certIssuer, certSerial, certFingerprint
+    /// `ssh.proto`, `ssh.software`, `ssh.hassh` and `ssh.hassh.server`.
+    case sshProto, sshSoftware, sshHassh, sshHasshServer
+    /// `smb.share`: the share that a client connects to.
+    case smbShare
     case unknown(String)
 }
 
@@ -715,7 +750,8 @@ public struct Rule: Equatable, Sendable {
     /// True when the rule can match TCP content that spans segments: it
     /// requires some payload content, and nothing that belongs to one packet.
     var appliesToStream: Bool {
-        guard header.proto == .tcp || header.proto == .ip, !hasPacketOnlyMatchers,
+        guard header.proto == .tcp || header.proto == .ip || header.proto.isApplicationLayer,
+            !referencesAppLayerBuffer, !hasPacketOnlyMatchers,
             contentMatches.contains(where: { !$0.negated && !$0.pattern.isEmpty })
         else { return false }
         return !matchers.contains { matcher in
@@ -725,6 +761,41 @@ public struct Rule: Equatable, Sendable {
             default: false
             }
         }
+    }
+
+    /// True when the rule looks at the bytes of packets as they are.
+    var inspectsPayload: Bool {
+        matchers.contains { matcher in
+            switch matcher {
+            case .content(let c): c.buffer == .payload
+            case .pcre(let p): p.buffer == .payload
+            case .bufferLength(let b, _): b == .payload
+            case .dataset(let c): c.buffer == .payload
+            case .datarep(let c): c.buffer == .payload
+            default: false
+            }
+        }
+    }
+
+    /// True when the header alone decides, apart from the direction and state
+    /// of the flow.
+    var hasOnlyHeader: Bool {
+        matchers.allSatisfy { matcher in
+            switch matcher {
+            case .flow, .threshold, .flowbit(.noalert): true
+            default: false
+            }
+        }
+    }
+
+    /// Whether a match of this `pass` rule lets the rest of the connection
+    /// pass, as in Suricata: rules about addresses alone, an application
+    /// protocol or the content of a TCP stream do, and others only let the
+    /// packet pass.
+    func passesWholeFlow(transport: PacketInspection.Transport) -> Bool {
+        if header.proto.isApplicationLayer || referencesAppLayerBuffer { return true }
+        if appliesToStream { return transport == .tcp }
+        return hasOnlyHeader && flowSpec == nil && header.sourcePort == .any && header.destinationPort == .any
     }
 
     /// True when a position counts from the start of the payload.

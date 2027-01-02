@@ -91,5 +91,6 @@ struct Conn: AsyncParsableCommand {
 
         let summary = try await captureTask.value
         writeStandardError(summary.summaryText)
+        warn(about: summary.unread)
     }
 }

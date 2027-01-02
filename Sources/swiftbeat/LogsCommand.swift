@@ -75,24 +75,25 @@ struct Logs: AsyncParsableCommand {
         let analysis = AnalysisEngine(
             weirdDetection: true, secrets: try secrets.read())
 
-        let captureTask = Task { () -> LogSet.Counts in
+        let captureTask = Task { () -> (LogSet.Counts, UnreadFrames) in
             let logs = LogSet(directory: directory, format: format, evePath: evePath)
             defer { logs.close() }
 
+            let unread: UnreadFrames
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
-                _ = try await analysis.run(defragmented(reader.packets()), logs: logs)
+                unread = try await analysis.run(defragmented(reader.packets()), logs: logs).unread
             } else {
                 let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
-                _ = try await analysis.run(defragmented(capture.packets()), logs: logs)
+                unread = try await analysis.run(defragmented(capture.packets()), logs: logs).unread
             }
-            return logs.totals
+            return (logs.totals, unread)
         }
 
         let sigintSource = installInterruptHandler(cancelling: captureTask)
         defer { sigintSource.cancel() }
 
-        let counts = try await captureTask.value
+        let (counts, unread) = try await captureTask.value
         let protocols = counts.protocols.sorted { $0.key < $1.key }
             .map { ", \($0.value) \($0.key)" }.joined()
         let exports = [("netflow", counts.netflow), ("sflow", counts.sflow), ("sflow_counters", counts.sflowCounters)]
@@ -102,5 +103,6 @@ struct Logs: AsyncParsableCommand {
             + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird\(exports)\(protocols) records to \(directory)."
         if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
         writeStandardError(summary)
+        warn(about: unread)
     }
 }

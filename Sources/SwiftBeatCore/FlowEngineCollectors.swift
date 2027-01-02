@@ -49,6 +49,8 @@ func standardAnalyzers(secrets: SessionSecrets = SessionSecrets()) -> SwiftFlowC
 /// per-protocol transaction breakdown.
 public struct AnalysisSummary: Sendable {
     public var totalPackets = 0
+    /// Frames with a link layer or protocol that the decoder does not know.
+    public var unread = UnreadFrames()
     public var transactions = 0
     public var byType: [String: Int] = [:]
     public var errors = 0
@@ -111,6 +113,7 @@ public struct AnalysisCollector: Sendable {
         let flow = try await engine.run(source, bus: bus)
         var summary = tally.summary
         summary.totalPackets = flow.packets
+        summary.unread = flow.unread
         summary.duration = flow.duration
         return summary
     }
@@ -127,6 +130,8 @@ private final class TransactionTally: @unchecked Sendable {
 /// End-of-capture totals for a DNS transaction session.
 public struct DNSSummary: Sendable {
     public var totalPackets = 0
+    /// Frames with a link layer or protocol that the decoder does not know.
+    public var unread = UnreadFrames()
     public var completed = 0
     public var errors = 0
     public var unanswered = 0
@@ -181,6 +186,7 @@ public struct DNSTransactionCollector: Sendable {
         let flow = try await engine.run(source, bus: bus)
         var summary = tally.summary
         summary.totalPackets = flow.packets
+        summary.unread = flow.unread
         summary.duration = flow.duration
         return summary
     }
@@ -196,6 +202,8 @@ private final class DNSTally: @unchecked Sendable {
 /// End-of-capture totals for a connection-collection session.
 public struct ConnectionSummary: Sendable {
     public var totalPackets = 0
+    /// Frames with a link layer or protocol that the decoder does not know.
+    public var unread = UnreadFrames()
     public var connections = 0
 
     public var summaryText: String {
@@ -228,7 +236,7 @@ public struct ConnectionCollector: Sendable {
             )
         )
         let flow = try await engine.run(source, bus: bus)
-        return ConnectionSummary(totalPackets: flow.packets, connections: flow.flows)
+        return ConnectionSummary(totalPackets: flow.packets, unread: flow.unread, connections: flow.flows)
     }
 }
 
@@ -237,6 +245,8 @@ public struct ConnectionCollector: Sendable {
 /// End-of-capture totals for a flow-collection session.
 public struct FlowSummary: Sendable {
     public var totalPackets = 0
+    /// Frames with a link layer or protocol that the decoder does not know.
+    public var unread = UnreadFrames()
     /// Packets that carried an IP layer and were attributed to a flow.
     public var trackedPackets = 0
     public var distinctFlows = 0
@@ -310,6 +320,7 @@ public struct FlowCollector: Sendable {
         let flow = try await engine.run(source, bus: bus)
         return FlowSummary(
             totalPackets: flow.packets,
+            unread: flow.unread,
             trackedPackets: tally.trackedPackets,
             distinctFlows: flow.flows,
             duration: flow.duration
@@ -368,6 +379,8 @@ public typealias TCPCloseReason = SwiftFlowCore.StreamCloseReason
 /// End-of-capture totals for a reassembly session.
 public struct TCPSummary: Sendable {
     public var totalPackets = 0
+    /// Frames with a link layer or protocol that the decoder does not know.
+    public var unread = UnreadFrames()
     public var tcpSegments = 0
     public var connections = 0
     public var closedClean = 0
@@ -445,6 +458,7 @@ public struct TCPReassemblyCollector: Sendable {
         let flow = try await engine.run(source, bus: bus)
         var summary = tally.summary
         summary.totalPackets = flow.packets
+        summary.unread = flow.unread
         summary.duration = flow.duration
         return summary
     }

@@ -15,6 +15,7 @@ import SwiftBeatCore
 public final class FlowbitStore: @unchecked Sendable {
     private var bits: [FlowKey: Set<String>] = [:]
     private var ints: [FlowKey: [String: Int]] = [:]
+    private var states: [FlowKey: State] = [:]
     private var insertionOrder: [FlowKey] = []
     private var orderHead = 0
     private var trackedKeys: Set<FlowKey> = []
@@ -67,15 +68,81 @@ public final class FlowbitStore: @unchecked Sendable {
         ints[key, default: [:]][name] = value
     }
 
+    // MARK: pass rules and protocols
+
+    /// What the engine remembers of a flow apart from named state.
+    struct State {
+        /// A `pass` rule covers the rest of the flow.
+        var isPassed = false
+        /// The senders whose latest packet with content a `pass` rule matched.
+        /// A transaction or a piece of a stream comes from that packet.
+        var passedSenders: Set<Endpoint> = []
+        /// The application protocols seen so far.
+        var protocols: [RuleProtocol] = []
+        /// Matches of rules for an application protocol, until it is known.
+        var held: [HeldMatch] = []
+        /// Rules that alert only once for a flow.
+        var reported: Set<Int> = []
+    }
+
+    struct HeldMatch {
+        let rule: Rule
+        let alert: Alert
+    }
+
+    /// Matches kept for a flow whose protocol is not known.
+    private static let maxHeld = 32
+
+    func state(_ key: FlowKey) -> State? { states[key] }
+
+    func passFlow(_ key: FlowKey) {
+        track(key)
+        states[key, default: State()].isPassed = true
+        states[key]?.held = []
+    }
+
+    func notePacket(from sender: Endpoint, passed: Bool, in key: FlowKey) {
+        if passed {
+            track(key)
+            states[key, default: State()].passedSenders.insert(sender)
+        } else if states[key]?.passedSenders.contains(sender) == true {
+            states[key]?.passedSenders.remove(sender)
+        }
+    }
+
+    func hold(_ match: HeldMatch, in key: FlowKey) {
+        track(key)
+        guard states[key, default: State()].held.count < Self.maxHeld else { return }
+        states[key, default: State()].held.append(match)
+    }
+
+    /// Notes the protocol of a flow, and returns the matches that waited for it.
+    func identify(_ key: FlowKey, as proto: RuleProtocol) -> [HeldMatch] {
+        guard states[key]?.protocols.contains(proto) != true else { return [] }
+        track(key)
+        states[key, default: State()].protocols.append(proto)
+        let held = states[key]?.held ?? []
+        guard !held.isEmpty else { return [] }
+        states[key]?.held = held.filter { $0.rule.header.proto != proto }
+        return held.filter { $0.rule.header.proto == proto }
+    }
+
+    /// Returns whether this is the first report of `rule` in the flow.
+    func reportOnce(_ rule: Int, in key: FlowKey) -> Bool {
+        track(key)
+        return states[key, default: State()].reported.insert(rule).inserted
+    }
+
     /// Releases all flowbits and flowints held for a finished flow,
     /// preventing unbounded memory growth and stale state on 5-tuple reuse.
     public func remove(_ key: FlowKey) {
         bits.removeValue(forKey: key)
         ints.removeValue(forKey: key)
+        states.removeValue(forKey: key)
         trackedKeys.remove(key)
     }
 
-    /// Flows currently holding at least one bit or counter.
+    /// Flows currently holding a bit, a counter or other state.
     public var trackedFlowCount: Int {
         trackedKeys.count
     }
@@ -88,7 +155,7 @@ public final class FlowbitStore: @unchecked Sendable {
     }
 
     private func pruneIfEmpty(_ key: FlowKey) {
-        if bits[key] == nil && ints[key] == nil {
+        if bits[key] == nil && ints[key] == nil && states[key] == nil {
             trackedKeys.remove(key)
         }
     }
@@ -101,6 +168,7 @@ public final class FlowbitStore: @unchecked Sendable {
             if trackedKeys.remove(oldest) != nil {
                 bits.removeValue(forKey: oldest)
                 ints.removeValue(forKey: oldest)
+                states.removeValue(forKey: oldest)
             }
         }
         if orderHead == insertionOrder.count {

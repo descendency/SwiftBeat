@@ -113,6 +113,7 @@ struct Tcp: AsyncParsableCommand {
             }
         }
         print(summary.summaryText)
+        warn(about: summary.unread)
     }
 }
 

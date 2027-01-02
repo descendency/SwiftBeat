@@ -80,4 +80,13 @@ struct FlowCollectorTests {
         #expect(decoded.bytesOut == record.bytesOut)
         #expect(decoded.status == record.status)
     }
+
+    @Test("Frames that nothing can read are in the summary")
+    func unreadFrames() async throws {
+        var unknown = PcapFixture.tcpSynFrame()
+        (unknown[12], unknown[13]) = (0x99, 0x99)
+        let (summary, records) = try await collect(frames: [PcapFixture.tcpSynFrame(), unknown])
+        #expect(records.count == 1)
+        #expect(summary.unread.summaryText == "1 frame could not be read: 1 with EtherType 0x9999")
+    }
 }

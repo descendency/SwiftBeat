@@ -69,7 +69,8 @@ extension PacketInspection {
             icmpType: summary.icmpType,
             icmpCode: summary.icmpCode,
             ipTTL: summary.ttl,
-            tcpFlags: summary.tcpFlags?.intersection(TCPFlags(rawValue: 0xff))
+            tcpFlags: summary.tcpFlags?.intersection(TCPFlags(rawValue: 0xff)),
+            isFromClient: summary.isFromInitiator
         )
     }
 }

@@ -479,6 +479,11 @@ private struct OptionBuilder {
         case "tls.cert_issuer": .certIssuer
         case "tls.cert_serial": .certSerial
         case "tls.cert_fingerprint": .certFingerprint
+        case "ssh.proto": .sshProto
+        case "ssh.software": .sshSoftware
+        case "ssh.hassh": .sshHassh
+        case "ssh.hassh.server": .sshHasshServer
+        case "smb.share": .smbShare
         default: .unknown(keyword)
         }
     }
