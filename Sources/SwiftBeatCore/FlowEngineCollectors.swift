@@ -47,6 +47,12 @@ func standardAnalyzers(
     // After syslog, which has the same port and which it reads as well.
     registry.register(SwiftFlowCore.RSHConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.RPCConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.NetBIOSSessionAnalyzer.self)
+    registry.register(SwiftFlowCore.IdentConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.FingerConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.BitTorrentConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.GnutellaConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.NCPConnectionAnalyzer.self)
     // Last, since these replace the analyzers above that read no secrets.
     registry.register(secrets: secrets)
     return registry

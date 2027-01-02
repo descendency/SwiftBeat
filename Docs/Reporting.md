@@ -70,6 +70,12 @@ events alongside the logs.
   `user` and `host` are what the client says about itself. `path` is a name as in the call. For calls that
   have only a handle of a file, it is the name under which the same connection found the file before.
   NFS 4 has one line for each list of operations. rpc.log has the other programs, without their arguments.
+- The names of NetBIOS (UDP 137) are in dns.log, with the last byte of the name, such as `FILES<20>`. netbios.log has one
+  line for each datagram on UDP 138, whose details tell what Windows announces, and for each session on TCP 139.
+- ident.log and finger.log have one line for each question about a user, and ncp.log one for each request to a NetWare server.
+- bittorrent.log has the handshakes of peers on any port and the messages of the distributed hash table, and
+  bittorrent_tracker.log what clients tell a tracker over HTTP, which http.log has as well. Encrypted peers and uTP are
+  not recognized. gnutella.log has one line for each connection and search that is not compressed.
 - `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
   is an object in JSON, and a list of `name=value` in TSV. files.log ends with `filename` and
   `missing_bytes`: how much of a file was not seen. Its hashes can then be unset.

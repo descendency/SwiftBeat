@@ -10,7 +10,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - `logs` writes `telnet.log`, `rlogin.log` and `rsh.log` with the logins of remote shells, and `portmapper.log`,
   `mount.log`, `nfs.log` and `rpc.log` with the calls of ONC RPC over TCP and UDP. Each has a policy
   event, and rules can name these protocols.
-- `login_attempt` covers Telnet, rlogin and rsh.
+- `login_attempt` covers Telnet, rlogin, rsh and NCP.
+- `dns.log` has the names of NetBIOS (UDP 137). `logs` writes `netbios.log` for its datagrams and sessions, `ident.log`,
+  `finger.log`, `gnutella.log`, `ncp.log`, `bittorrent.log` for peers and the distributed hash table, and
+  `bittorrent_tracker.log` for trackers over HTTP. Each has a policy event, and rules can name these protocols.
 
 ## [0.46.0] - 2027-01-02
 

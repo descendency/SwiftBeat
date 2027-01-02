@@ -17,7 +17,8 @@ struct Logs: AsyncParsableCommand {
             modbus.log, bgp.log, tacacs.log, websocket.log and ftp_data.log.
             telnet.log, rlogin.log and rsh.log have the logins of remote
             shells, and portmapper.log, mount.log, nfs.log and rpc.log the
-            calls of ONC RPC.
+            calls of ONC RPC. netbios.log, ident.log, finger.log, gnutella.log
+            and ncp.log follow, and bittorrent.log and bittorrent_tracker.log.
             netflow.log has the flows that routers reported with NetFlow or
             IPFIX, sflow.log the packets that switches sampled with sFlow,
             and sflow_counters.log the counters of their interfaces. Passwords are left out, but a syslog message is copied as
