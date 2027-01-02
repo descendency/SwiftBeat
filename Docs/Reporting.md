@@ -56,7 +56,7 @@ events alongside the logs.
 - smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql and redis have
   a log with one line for each command: the shared columns, then `duration`,
   `request`, `response`, `outcome` and the fields of the protocol. They do not
-  have the layout of Zeek's logs with these names. EVE has no records for them.
+  have the layout of Zeek's logs with these names, not even with `--layout zeek`. EVE has no records for them.
 - sip, dhcp, ntp, syslog, coap, modbus, bgp and tacacs have logs with the same layout.
   The requester is the originator, so it can be the server of the connection. DHCP keeps
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
@@ -71,6 +71,15 @@ events alongside the logs.
 - netflow.log has the flows that routers report with NetFlow or IPFIX. sflow.log has the same columns
   for each packet that a switch sampled with sFlow: `sampling` is the rate, `orig_ip_bytes` the length of the
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
+- `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh
+  and quic. They differ from Zeek in these points:
+  - `tunnel_parents` of conn is always unset.
+  - `response_body_len` and the files of http count compressed bytes, which Zeek unpacks first. The
+    parts of a multipart body are one file. A password in `Authorization` is always `<hidden>`.
+  - `curve` and `ssl_history` of ssl are unset for DTLS, and so is `client_cert_chain_fps` if the
+    client sent a certificate. x509 has no certificates of clients.
+  - `auth_success` and `auth_attempts` of ssh are unset. Zeek guesses them from packet sizes.
+  - `history` of quic is unset.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.

@@ -88,6 +88,8 @@ sudo swift run swiftbeat monitor -i en0 \\
 
 # Write typed logs for every protocol into a folder.
 swift run swiftbeat logs -r capture.pcap --log-dir logs
+# The same with the columns and file headers of Zeek, for zeek-cut and similar tools.
+swift run swiftbeat logs -r capture.pcap --log-dir logs --layout zeek
 
 # Include what is inside encrypted connections, with the keys of the
 # session (SSLKEYLOGFILE, and lines for SSH, SMB and LDAP). --keytab takes

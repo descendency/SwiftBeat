@@ -6,6 +6,22 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `logs --layout zeek` writes the logs as Zeek 9 does, with its columns, types, values and file
+  headers, so that `zeek-cut` and other tools for Zeek's logs read them. `conn`, `http`, `dns`,
+  `ssl`, `x509`, `ssh` and `quic` have Zeek's columns so far. The others keep their columns, with
+  Zeek's file headers. `--local-net` names the networks for `local_orig`, `local_resp` and
+  `direction`. `Docs/Reporting.md` lists what differs from Zeek.
+
+### Changed
+- An established TCP connection stays open for 5 silent minutes, as in Zeek, not one. With
+  `--timeout`, for five times as long as that says.
+- **Breaking:** `conn_state` can be `S2`, `S3`, `SHR` and `RSTRH` too, with Zeek's meaning. `history`
+  starts with `^` if the first packet was an answer.
+
+### Fixed
+- `conn.log` counts the acknowledgment of the last FIN. Most closed connections had one packet too few.
+
 ## [0.45.0] - 2027-01-02
 
 ### Added

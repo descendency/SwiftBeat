@@ -47,8 +47,15 @@ public final class LogSet: @unchecked Sendable {
     private let encoder: JSONEncoder
     private var counts = Counts()
 
-    public init(directory: String, format: LogFormat = .tsv, evePath: String? = nil) {
+    private var layout: ZeekLayout?
+
+    /// - Parameter localNetworks: who is local, for the logs of `.zeek`.
+    public init(
+        directory: String, format: LogFormat = .tsv, evePath: String? = nil, layout: LogLayout = .swiftbeat,
+        localNetworks: LocalNetworks = .standard
+    ) {
         self.format = format
+        self.layout = layout == .zeek ? ZeekLayout(localNetworks: localNetworks) : nil
         if !directory.isEmpty {
             try? FileManager.default.createDirectory(
                 atPath: directory, withIntermediateDirectories: true
@@ -61,8 +68,13 @@ public final class LogSet: @unchecked Sendable {
         let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files", "netflow", "sflow", "sflow_counters"]
             + ProtocolLog.allCases.map(\.rawValue)
         writers = Dictionary(uniqueKeysWithValues: names.map { name in
-            let header = wantsHeader ? ZeekEventRenderer.header(for: name) : nil
-            return (name, LogFileWriter(path: path(name), header: header))
+            guard wantsHeader else { return (name, LogFileWriter(path: path(name), header: nil)) }
+            guard layout == .zeek, let schema = ZeekLayout.schema(of: name) else {
+                return (name, LogFileWriter(path: path(name), header: ZeekEventRenderer.header(for: name)))
+            }
+            return (name, LogFileWriter(
+                path: path(name), header: schema.header(openedAt: Date()),
+                footer: { ZeekSchema.footer(closedAt: Date()) }))
         })
         eveWriter = evePath.map { LogFileWriter(path: $0, header: nil) }
         let encoder = JSONEncoder()
@@ -73,9 +85,22 @@ public final class LogSet: @unchecked Sendable {
     private let zeek = ZeekEventRenderer()
     private let eve = EveEventRenderer()
 
-    public func handle(_ event: FlowEvent) {
-        let lines = format == .tsv ? zeek.lines(for: event)
+    private func lines(for event: FlowEvent) -> [ZeekLine] {
+        if let rows = layout?.rows(for: event) {
+            return rows.compactMap { row in
+                let line =
+                    format == .tsv
+                    ? ZeekLayout.schema(of: row.log).map(row.line)
+                    : (try? encoder.encode(row)).map { String(decoding: $0, as: UTF8.self) }
+                return line.map { ZeekLine(log: row.log, line: $0) }
+            }
+        }
+        return format == .tsv ? zeek.lines(for: event)
             : (try? zeek.jsonLines(for: event, encoder: encoder)) ?? []
+    }
+
+    public func handle(_ event: FlowEvent) {
+        let lines = lines(for: event)
         for line in lines {
             writers[line.log]?.writeLine(line.line)
             switch line.log {
@@ -117,11 +142,14 @@ public final class LogSet: @unchecked Sendable {
 final class LogFileWriter: @unchecked Sendable {
     private let path: String
     private let header: String?
+    /// The last line of the file.
+    private let footer: (@Sendable () -> String)?
     private var handle: FileHandle?
     private var opened = false
 
-    init(path: String, header: String?) {
+    init(path: String, header: String?, footer: (@Sendable () -> String)? = nil) {
         self.path = path
+        self.footer = footer
         self.header = header
     }
 
@@ -149,6 +177,7 @@ final class LogFileWriter: @unchecked Sendable {
     }
 
     func close() {
+        if let footer, let handle { try? handle.write(contentsOf: Data((footer() + "\n").utf8)) }
         try? handle?.close()
         handle = nil
     }
