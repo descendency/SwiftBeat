@@ -160,6 +160,22 @@ struct CommandLogTests {
                 == [.string("ann"), .bool(false)])
         #expect(login(transaction("tacacs", "authentication", "hidden")) == [nil, nil])
         #expect(login(transaction("tacacs", "authorization ann show", "pass-add")) == [nil, nil])
+        func connect(_ answer: String, _ flag: String?, _ isOK: Bool) -> Transaction {
+            var request = transaction("mqtt", "CONNECT me", answer, isOK ? .ok : .error, flag == nil ? [:] : [.mqttUser: "ann"])
+            request.details.add("flag", flag)
+            return request
+        }
+        #expect(login(connect("Connection Accepted", "user", true)) == [.string("ann"), .bool(true)])
+        #expect(login(connect("Not authorized", "user", false)) == [.string("ann"), .bool(false)])
+        #expect(login(connect("Server unavailable", "user", false)) == [nil, nil])
+        #expect(login(connect("Connection Accepted", nil, true)) == [nil, nil])
+        #expect(
+            login(transaction("rfb", "RFB 3.8", "authentication failed", .error, [.rfbSecurity: "VNC Authentication"]))
+                == [.unset, .bool(false)])
+        #expect(login(transaction("rfb", "RFB 3.8", "8x8", [.rfbSecurity: "None"])) == [nil, nil])
+        #expect(login(transaction("irc", "OPER ann ***", "381 Yes")) == [.string("ann"), .bool(true)])
+        #expect(login(transaction("irc", "JOIN #a", "JOIN")) == [nil, nil])
+        #expect(login(transaction("xmpp", "AUTH PLAIN", "not-authorized", .error)) == [.unset, .bool(false)])
     }
 
     @Test("Syslog over UDP and TACACS+ with its secret reach their logs")

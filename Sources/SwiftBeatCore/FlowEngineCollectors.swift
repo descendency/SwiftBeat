@@ -41,6 +41,10 @@ func standardAnalyzers(
     registry.register(SwiftFlowCore.SyslogConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.ModbusConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.BGPConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.MQTTConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.RFBConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.IRCConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.XMPPConnectionAnalyzer.self)
     registry.registerTACACS(secret: nil)
     // Last, since these replace the analyzers above that read no secrets.
     registry.register(secrets: secrets)

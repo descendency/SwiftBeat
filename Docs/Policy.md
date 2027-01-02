@@ -64,7 +64,7 @@ and `local_resp` are true for private and link-local addresses, except in `file_
 | `ssh_established` | `client`, `server`, `hassh`, `hassh_server` |
 | `login_attempt` | `protocol`, `user`, `success` |
 | `file_hash` | `is_orig`, `fuid`, `source`, `mime_type`, `total_bytes`, `missing_bytes`, `md5`, `sha1`, `sha256` |
-| `smtp_request`, `imap_request`, `pop3_request`, `ftp_request`, `smb_request`, `kerberos_request`, `ldap_request`, `mysql_request`, `postgresql_request`, `redis_request`, `sip_request`, `dhcp_request`, `ntp_request`, `syslog_request`, `coap_request`, `modbus_request`, `bgp_request`, `tacacs_request`, `websocket_request`, `ftp_data_request`, and with keys `ssh_auth_request`, `ssh_channel_request`, `ssh_forward_request`, `sftp_request` | `request`, `response`, `outcome`, and the columns of the log with the same name. `ldap_request` also has `entries`. |
+| `smtp_request`, `imap_request`, `pop3_request`, `ftp_request`, `smb_request`, `kerberos_request`, `ldap_request`, `mysql_request`, `postgresql_request`, `redis_request`, `sip_request`, `dhcp_request`, `ntp_request`, `syslog_request`, `coap_request`, `modbus_request`, `bgp_request`, `tacacs_request`, `websocket_request`, `ftp_data_request`, `mqtt_request`, `rfb_request`, `irc_request`, `xmpp_request`, `irc_dcc_data_request`, and with keys `ssh_auth_request`, `ssh_channel_request`, `ssh_forward_request`, `sftp_request` | `request`, `response`, `outcome`, and the columns of the log with the same name. `ldap_request` also has `entries`. |
 
 `service` of `connection_state_remove` lists every protocol of a connection, as in `smtp,ssl`. Use
 `service contains "ssl"` to find one of them.
@@ -73,6 +73,6 @@ and `local_resp` are true for private and link-local addresses, except in `file_
 for a name below `co.uk` it is `co.uk`.
 
 `login_attempt` covers HTTP (with an `Authorization` header), FTP, SMTP, IMAP, POP3, Redis,
-LDAP, SMB and Kerberos in the clear, SIP, MySQL and PostgreSQL. It covers TACACS+ if the
+LDAP, SMB and Kerberos in the clear, SIP, MySQL and PostgreSQL, and MQTT, VNC, IRC and XMPP. It covers TACACS+ if the
 connection is not obfuscated, or with `--tacacs-secret-file`. SSH encrypts its logins, so it needs
 `--key-log`. Without the keys, count short connections instead.

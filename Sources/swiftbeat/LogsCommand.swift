@@ -15,6 +15,8 @@ struct Logs: AsyncParsableCommand {
             smb.log, kerberos.log, ldap.log, mysql.log, postgresql.log,
             redis.log, sip.log, dhcp.log, ntp.log, syslog.log, coap.log,
             modbus.log, bgp.log, tacacs.log, websocket.log and ftp_data.log.
+            mqtt.log, rfb.log, irc.log, xmpp.log and irc_dcc_data.log are
+            laid out in the same way.
             netflow.log has the flows that routers reported with NetFlow or
             IPFIX, sflow.log the packets that switches sampled with sFlow,
             and sflow_counters.log the counters of their interfaces. Passwords are left out, but a syslog message is copied as

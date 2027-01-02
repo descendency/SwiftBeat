@@ -182,6 +182,37 @@ extension ZeekLayout {
                 client_protocols:vector[string] server_extensions:vector[string]
                 client_extensions:vector[string]
                 """),
+            ZeekSchema(
+                "mqtt_connect",
+                """
+                \(connection) proto_name:string proto_version:string client_id:string connect_status:string
+                will_topic:string will_payload:string
+                """),
+            ZeekSchema(
+                "mqtt_publish",
+                """
+                \(connection) from_client:bool retain:bool qos:string status:string topic:string payload:string
+                payload_len:count
+                """),
+            ZeekSchema(
+                "mqtt_subscribe",
+                """
+                \(connection) action:enum topics:vector[string] qos_levels:vector[count] granted_qos_level:count
+                ack:bool
+                """),
+            ZeekSchema(
+                "rfb",
+                """
+                \(connection) client_major_version:string client_minor_version:string server_major_version:string
+                server_minor_version:string authentication_method:string auth:bool share_flag:bool
+                desktop_name:string width:count height:count
+                """),
+            ZeekSchema(
+                "irc",
+                """
+                \(connection) nick:string user:string command:string value:string addl:string dcc_file_name:string
+                dcc_file_size:count dcc_mime_type:string fuid:string
+                """),
             ZeekSchema("smb_files", "\(connection) \(smbFile)"),
             ZeekSchema(
                 "smb_mapping",
