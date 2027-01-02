@@ -225,11 +225,15 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
     /// Whether the transaction's originator sent the file (Zeek `is_orig`).
     public var isOrig: Bool
     public var mimeType: String?
+    /// The size of the whole file.
     public var totalBytes: Int
-    public var md5: String
-    public var sha256: String
+    /// `nil` if the hash is not known. MD5 can also be turned off.
+    public var md5: String?
+    public var sha256: String?
     /// The name that the protocol gives, as for an attachment or a file on a share.
     public var name: String?
+    /// The bytes of the file that were not moved or not seen, if any.
+    public var missingBytes: Int?
 
     private enum CodingKeys: String, CodingKey {
         case ts, fuid
@@ -240,11 +244,12 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         case totalBytes = "total_bytes"
         case md5, sha256
         case name = "filename"
+        case missingBytes = "missing_bytes"
     }
 
     public static let logHeader = [
         "ts", "fuid", "conn_uid", "source", "is_orig", "mime_type",
-        "total_bytes", "md5", "sha256", "filename",
+        "total_bytes", "md5", "sha256", "filename", "missing_bytes",
     ].joined(separator: "\t")
 
     public var logLine: String {
@@ -256,9 +261,10 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         line.add(verbatim: isOrig ? "T" : "F")
         line.add(mimeType)
         line.add(totalBytes)
-        line.add(verbatim: md5.isEmpty ? "-" : md5)
-        line.add(verbatim: sha256)
+        line.add(md5)
+        line.add(sha256)
         line.add(name)
+        line.add(missingBytes)
         return line.text
     }
 
@@ -270,9 +276,10 @@ public struct FilesLogRecord: Codable, Sendable, Equatable {
         isOrig = event.file.fromClient
         mimeType = event.file.mimeType
         totalBytes = event.file.totalBytes
-        md5 = event.file.md5
-        sha256 = event.file.sha256
+        md5 = event.file.md5.isEmpty ? nil : event.file.md5
+        sha256 = event.file.sha256.isEmpty ? nil : event.file.sha256
         name = event.file.name
+        missingBytes = event.file.missingBytes
     }
 }
 

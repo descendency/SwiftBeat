@@ -133,7 +133,7 @@ extension EveRecord {
                 $0.add("fileid", fuid)
                 $0.add("magic", mimeType)
                 $0.add("md5", md5.isEmpty ? nil : md5)
-                $0.add("sha256", sha256)
+                $0.add("sha256", sha256.isEmpty ? nil : sha256)
                 $0.add("size", size)
             }
         case .flow(

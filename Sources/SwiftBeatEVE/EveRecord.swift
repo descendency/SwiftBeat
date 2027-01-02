@@ -433,7 +433,8 @@ extension EveRecord {
             proto: EveRecord.name(of: event.transport),
             payload: .fileinfo(
                 fuid: event.file.fuid, mimeType: event.file.mimeType,
-                size: event.file.totalBytes, md5: event.file.md5, sha256: event.file.sha256
+                // Suricata counts the bytes that it saw.
+                size: event.file.totalBytes - (event.file.missingBytes ?? 0), md5: event.file.md5, sha256: event.file.sha256
             )
         )
     }
