@@ -76,7 +76,7 @@ public enum RuleProtocol: Equatable, Sendable {
     /// The protocols without a case of their own that SwiftFlow analyzes.
     private static let analyzed: Set<String> = [
         "ssh", "smb", "smtp", "imap", "pop3", "ftp", "ftp-data", "ldap", "krb5", "mysql", "pgsql", "redis",
-        "sip", "dhcp", "ntp", "syslog", "coap", "modbus", "bgp", "tacacs", "websocket", "quic", "dtls",
+        "sip", "dhcp", "ntp", "syslog", "coap", "modbus", "dnp3", "bgp", "tacacs", "websocket", "quic", "dtls",
         "radius", "snmp", "ntlm",
     ]
 

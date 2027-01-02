@@ -14,6 +14,7 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
     case radius, snmp
     /// The logins inside SMB, HTTP and LDAP.
     case ntlm
+    case dnp3
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -82,6 +83,7 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
             ]
         case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
         case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
+        case .dnp3: [("function", .dnp3Function), ("master", .dnp3Master), ("outstation", .dnp3Outstation)]
         case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
         case .ftpData: [("arg", .ftpFilename)]
         case .tacacs:

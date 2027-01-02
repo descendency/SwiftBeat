@@ -57,9 +57,11 @@ events alongside the logs.
   a log with one line for each command: the shared columns, then `duration`,
   `request`, `response`, `outcome` and the fields of the protocol. Only
   `--layout zeek` gives them the columns of Zeek. EVE has no records for them.
-- sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs, radius, snmp and ntlm have logs with the same layout.
+- sip, dhcp, ntp, syslog, coap, modbus, dnp3, bgp, tacacs, radius, snmp and ntlm have logs with the same layout.
   The requester is the originator, so it can be the server of the connection. DHCP keeps
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
+  In dnp3 the master station is always the originator. What a device reports by itself has the request
+  `UNSOLICITED_RESPONSE`.
   TACACS+ shows users and commands only with `--tacacs-secret-file`. A syslog message is
   copied as it is, with any password in it. ntlm has the logins inside SMB, HTTP and LDAP, whose own logs stay
   as they are. In snmp, `community` is `<hidden>` unless it is `public` or `private`, because most devices take
@@ -75,7 +77,7 @@ events alongside the logs.
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
 - `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
   quic, files, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
-  postgresql, redis, ntp, ntp_control, ntp_private, modbus, radius, snmp, ntlm, syslog and websocket, and so does notice.log with
+  postgresql, redis, ntp, ntp_control, ntp_private, modbus, known_modbus, modbus_register_change, dnp3, radius, snmp, ntlm, syslog and websocket, and so does notice.log with
   `notice --layout zeek`. They differ from Zeek in these points:
   - `tunnel_parents` of conn is always unset.
   - `response_body_len` and the files of http count compressed bytes, which Zeek unpacks first. The
@@ -101,6 +103,9 @@ events alongside the logs.
   - ntlm has a line for each login, and Zeek only one for the first of a connection. It also has those of
     HTTP, which Zeek does not read, and none of SMB 1, mail or RPC. `service` of conn names NTLM only with SMB and LDAP,
     and never `gssapi`.
+  - known_modbus and modbus_register_change are always written. Zeek needs two policy scripts for them.
+    As in Zeek, a register belongs to the address of a device, so the units behind a gateway share their registers.
+    Registers of at most 10,000 devices, and 500,000 in all, are remembered.
   - Messages that were sent again after the answer are not in sip, dhcp and postgresql.
 - `logs --extract-dir` saves files as `PROTOCOL-fuid`. Nobody else can read them. They can be malware, so open them
   with care. `extracted_cutoff` in Zeek's layout says if a limit cut one short.
