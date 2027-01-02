@@ -4,7 +4,7 @@ import SwiftFlowCore
 /// One rendered Zeek log line and the log it belongs to.
 public struct ZeekLine: Sendable, Equatable {
     /// The log name: `"conn"`, `"http"`, `"dns"`, `"ssl"`, `"x509"`,
-    /// `"ssh"`, `"files"`, `"weird"`, `"netflow"`, `"sflow"`,
+    /// `"ssh"`, `"files"`, `"pe"`, `"ocsp"`, `"weird"`, `"netflow"`, `"sflow"`,
     /// `"sflow_counters"`, or the name of a ``ProtocolLog``.
     public let log: String
     public let line: String
@@ -39,6 +39,8 @@ public struct ZeekEventRenderer: Sendable {
         case "ssh": SSHLogRecord.logHeader
         case "quic": QUICLogRecord.logHeader
         case "files": FilesLogRecord.logHeader
+        case "pe": PELogRecord.logHeader
+        case "ocsp": OCSPLogRecord.logHeader
         case "weird": WeirdLogRecord.logHeader
         // A sampled packet has the columns of a flow.
         case "netflow", "sflow": NetFlowLogRecord.logHeader
@@ -49,7 +51,7 @@ public struct ZeekEventRenderer: Sendable {
 
     /// The Zeek lines an event produces: flows → `conn`, transactions →
     /// their protocol log (a TLS handshake also yields one `x509` line per
-    /// chain certificate), files → `files`, weirds → `weird`. Packet events
+    /// chain certificate), OCSP → `ocsp`, files → `files` and `pe`, weirds → `weird`. Packet events
     /// produce nothing — Zeek has no per-packet log.
     public func lines(for event: FlowEvent) -> [ZeekLine] {
         render(event) { $0.logLine }
@@ -95,10 +97,14 @@ public struct ZeekEventRenderer: Sendable {
             for record in X509LogRecord.records(transaction: transaction, time: time) {
                 lines.append(ZeekLine(log: "x509", line: try encode(record)))
             }
+            for record in OCSPLogRecord.records(transaction: transaction, time: time) {
+                lines.append(ZeekLine(log: "ocsp", line: try encode(record)))
+            }
             return lines
 
         case .file(let event):
-            return [ZeekLine(log: "files", line: try encode(FilesLogRecord(event: event)))]
+            let program = try PELogRecord(event: event).map { ZeekLine(log: "pe", line: try encode($0)) }
+            return [ZeekLine(log: "files", line: try encode(FilesLogRecord(event: event)))] + [program].compactMap { $0 }
 
         case .weird(let weird):
             return [ZeekLine(log: "weird", line: try encode(WeirdLogRecord(weird: weird)))]
@@ -123,6 +129,8 @@ extension QUICLogRecord: ZeekRecord {}
 extension ProtocolLogRecord: ZeekRecord {}
 extension X509LogRecord: ZeekRecord {}
 extension FilesLogRecord: ZeekRecord {}
+extension PELogRecord: ZeekRecord {}
+extension OCSPLogRecord: ZeekRecord {}
 extension WeirdLogRecord: ZeekRecord {}
 extension NetFlowLogRecord: ZeekRecord {}
 extension SFlowCountersLogRecord: ZeekRecord {}

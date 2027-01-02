@@ -13,7 +13,7 @@ extension ZeekLayout {
         row.set("source", Self.source(of: file))
         row.set("depth", 0)
         let hashes = [("MD5", file.md5), ("SHA1", file.sha1), ("SHA256", file.sha256)]
-        row["analyzers"] = .list((file.saved == nil ? [] : ["EXTRACT"]) + hashes.filter { !$0.1.isEmpty }.map(\.0))
+        row["analyzers"] = .list((file.saved == nil ? [] : ["EXTRACT"]) + hashes.filter { !$0.1.isEmpty }.map(\.0) + Self.contentAnalyzers(of: file))
         row.set("duration", seconds: file.duration.map(seconds))
         row.set("mime_type", file.mimeType)
         row.set("filename", file.name)

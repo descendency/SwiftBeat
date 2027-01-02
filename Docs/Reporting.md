@@ -52,6 +52,12 @@ events alongside the logs.
   backslashes and vector separators are escaped.
 - files.log adds is_orig after source. Uploads and downloads have separate
   rows. HTTP transactions can generate two file_hash policy events.
+- pe.log has the headers of each Windows program in files.log, with the same `fuid`: machine, compile time,
+  oldest Windows, protections, tables and sections. A program with a missing part has what comes before it.
+  Programs inside archives and compressed HTTP bodies are not read.
+- ocsp.log has a line for each certificate that somebody asked about, by HTTP or stapled to a TLS or QUIC
+  handshake (`method` is then `stapled`). `status` says if the server answered, and `cert_status` what. Answers of
+  TLS 1.3 and QUIC need `--key-log`, and those of DTLS are not read.
 - QUIC has its own log. DTLS uses the SSL and X.509 logs.
 - smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql and redis have
   a log with one line for each command: the shared columns, then `duration`,
@@ -72,7 +78,7 @@ events alongside the logs.
   for each packet that a switch sampled with sFlow: `sampling` is the rate, `orig_ip_bytes` the length of the
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
 - `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
-  quic, files, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
+  quic, files, pe, ocsp, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
   postgresql, redis, ntp, ntp_control, ntp_private, modbus, syslog and websocket, and so does notice.log with
   `notice --layout zeek`. They differ from Zeek in these points:
   - `tunnel_parents` of conn is always unset.
@@ -83,6 +89,7 @@ events alongside the logs.
   - `auth_success` and `auth_attempts` of ssh are unset. Zeek guesses them from packet sizes.
   - `history` of quic is unset.
   - In files, `timedout` is always false and `depth` 0. Each answer to a request for a range is its own file.
+  - ocsp has answers only, as in Zeek. An answer larger than 32 KB is not read.
   - weird has SwiftBeat's anomalies, which are fewer than Zeek's: checksums, packets that cannot be
     decoded, gaps, and odd framing of HTTP.
   - In notice, the place of the address is unset, and the only action is `Notice::ACTION_LOG`. Notices
