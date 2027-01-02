@@ -195,7 +195,7 @@ struct ZeekSessionTests {
     @Test("Databases, clocks and machines")
     func services() throws {
         var layout = ZeekLayout()
-        let out = try rows(
+        let all = try rows(
             [
                 event("mysql", facts: ["command=3|argument=select 1|rows=1"]),
                 event("redis", facts: ["argument=SET|argument=k|argument=v|reply=OK"]),
@@ -204,6 +204,8 @@ struct ZeekSessionTests {
                 event("ntp", facts: ["kind=time|version=4|mode=4|stratum=1|reference=GPS|referenceNumber=1196446464"]),
                 event("pgsql", facts: ["frontend=simple_query|argument=x|backend=error|rows=0"], status: .error),
             ], &layout)
+        #expect(all.compactMap { $0["device_type"] } == ["Known::MODBUS_MASTER", "Known::MODBUS_SLAVE"])
+        let out = all.filter { $0["device_type"] == nil }
         #expect(out[0]["cmd"] == "query" && out[0]["rows"] == "0" && out[0]["success"] == "T")
         #expect(out[1]["cmd.key"] == "k" && out[1]["cmd.value"] == "v" && out[1]["reply.value"] == "OK")
         #expect(out[2]["func"] == "WRITE_SINGLE_REGISTER" && out[3]["func"] == "WRITE_SINGLE_REGISTER_EXCEPTION")

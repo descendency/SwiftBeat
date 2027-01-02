@@ -23,14 +23,18 @@ public struct ZeekLayout: Sendable {
     private var transfers: [String: ZeekFTP] = [:]
     private var shares: [String: ZeekSMB] = [:]
     private var leases = ZeekDHCP()
+    private var stations: [String: ZeekDNP3] = [:]
+    private var modbusDevices = ZeekModbusDevices()
     /// When each certificate was last logged. Zeek logs one again after a day.
     private var certificates: [String: Double] = [:]
     private static let maxCertificates = 100_000
+    private static let maxStations = 10_000
 
     public init(localNetworks: LocalNetworks = .standard) { local = localNetworks }
 
     /// The logs that Zeek has and SwiftBeat's own layout does not.
     public static let additionalLogs = ["ldap_search", "smb_files", "smb_mapping", "smb_cmd", "ntp_control", "ntp_private"]
+        + ["known_modbus", "modbus_register_change"]
 
     /// The columns of a log. Those that Zeek does not have get types by name.
     public static func schema(of log: String) -> ZeekSchema? {
@@ -77,7 +81,7 @@ public struct ZeekLayout: Sendable {
 
     /// The records of what had no end when the capture ended.
     public mutating func finish() -> [ZeekRow] {
-        leases.finish() + (mails.keys.sorted() + transfers.keys.sorted()).flatMap { rest(of: $0) }
+        leases.finish() + (mails.keys.sorted() + transfers.keys.sorted() + stations.keys.sorted()).flatMap { rest(of: $0) }
     }
 
     /// The records that wait for more from a connection.
@@ -85,6 +89,7 @@ public struct ZeekLayout: Sendable {
         var rows: [ZeekRow] = []
         if var mail = mails.removeValue(forKey: uid) { rows += mail.finish() }
         if var transfer = transfers.removeValue(forKey: uid) { rows += transfer.finish() }
+        if var station = stations.removeValue(forKey: uid) { rows += station.finish() }
         return rows
     }
 
@@ -110,7 +115,11 @@ public struct ZeekLayout: Sendable {
         case "smb": return shares[transaction.uid ?? "", default: ZeekSMB()].rows(for: transaction, time)
         case "sip": return Self.sip(transaction, time)
         case "ntp": return Self.ntp(transaction, time)
-        case "modbus": return Self.modbus(transaction, time)
+        case "modbus": return Self.modbus(transaction, time) + modbusDevices.rows(for: transaction, time)
+        case "dnp3":
+            // A last request over UDP can come after the end of its flow.
+            let ended = stations.count < Self.maxStations ? [] : stations.keys.sorted().flatMap { rest(of: $0) }
+            return ended + stations[transaction.uid ?? "", default: ZeekDNP3()].rows(for: transaction, time)
         case "syslog": return [Self.syslog(transaction, time)]
         case "websocket": return [Self.websocket(transaction, time)]
         case "krb5": return Self.kerberos(transaction, time).map { [$0] } ?? []
@@ -177,6 +186,7 @@ public struct ZeekLayout: Sendable {
             case "ldap": flow.transport == .udp ? "ldap_udp" : "ldap_tcp"
             case "krb5": flow.transport == .udp ? "krb" : "krb_tcp"
             case "pgsql": "postgresql"
+            case "dnp3": flow.transport == .udp ? "dnp3_udp" : "dnp3_tcp"
             default: name
             }
         }.joined(separator: ",")

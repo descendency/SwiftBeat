@@ -6,6 +6,13 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `dnp3.log` for DNP3 over TCP and UDP, which control centers of power and water networks speak, with
+  the objects, indications, commands and files of each request in `details`. Policies get `dnp3_request`, and rules
+  can name `dnp3`. With `--layout zeek` the log has Zeek's columns.
+- `known_modbus.log` and `modbus_register_change.log` with `--layout zeek`: the hosts that speak
+  Modbus, and the holding registers whose values changed between two reads.
+
 ## [0.46.0] - 2027-01-02
 
 ### Added

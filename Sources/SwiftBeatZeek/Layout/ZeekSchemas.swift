@@ -174,6 +174,10 @@ extension ZeekLayout {
                 auth_bit:bool err:count data:string
                 """),
             ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
+            ZeekSchema("dnp3", "\(connection) fc_request:string fc_reply:string iin:count"),
+            ZeekSchema("known_modbus", "ts:time host:addr device_type:enum"),
+            ZeekSchema(
+                "modbus_register_change", "\(connection) register:count old_val:count new_val:count delta:interval"),
             ZeekSchema("syslog", "\(connection) proto:enum facility:string severity:string message:string"),
             ZeekSchema(
                 "websocket",
