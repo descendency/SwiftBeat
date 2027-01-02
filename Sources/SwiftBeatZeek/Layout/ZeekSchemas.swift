@@ -173,6 +173,25 @@ extension ZeekLayout {
                 \(connection) version:count mode:count req_code:count sequence:count implementation:count
                 auth_bit:bool err:count data:string
                 """),
+            ZeekSchema(
+                "radius",
+                """
+                \(connection) username:string mac:string framed_addr:addr tunnel_client:string
+                connect_info:string reply_msg:string result:string ttl:interval
+                """),
+            ZeekSchema(
+                "ntlm",
+                """
+                \(connection) username:string hostname:string domainname:string server_nb_computer_name:string
+                server_dns_computer_name:string server_tree_name:string success:bool
+                """),
+            ZeekSchema(
+                "snmp",
+                """
+                \(connection) duration:interval version:string community:string get_requests:count
+                get_bulk_requests:count get_responses:count set_requests:count display_string:string
+                up_since:time
+                """),
             ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
             ZeekSchema("syslog", "\(connection) proto:enum facility:string severity:string message:string"),
             ZeekSchema(

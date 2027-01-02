@@ -6,6 +6,20 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `radius.log`, `snmp.log` and `ntlm.log`, with Zeek's columns in Zeek's layout. `ntlm.log` has the
+  logins inside SMB, HTTP and LDAP. SwiftBeat's own layout hides an SNMP community unless it is
+  `public` or `private`. Zeek's layout shows it, as Zeek does.
+- Policy events `radius_request`, `snmp_request` and `ntlm_request`, and rules for the protocols `radius`, `snmp` and `ntlm`.
+- `login_attempt` covers RADIUS, and logins with NTLM over HTTP.
+
+### Changed
+- `service` of `conn.log` and `connection_state_remove` has `ntlm` besides the protocol with the login, such as `smb,ntlm`.
+
+### Fixed
+- A login with NTLM over HTTP no longer raises `login_attempt` for each of its requests. The first,
+  which the server always answers with 401, counted as a failed login.
+
 ## [0.46.0] - 2027-01-02
 
 ### Added

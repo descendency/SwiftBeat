@@ -211,6 +211,68 @@ struct ZeekSessionTests {
         #expect(out[5]["success"] == "F" && out[5]["rows"] == nil && out.count == 6)
     }
 
+    @Test("radius.log has one line for each login, with its challenges")
+    func radius() throws {
+        var layout = ZeekLayout()
+        let first = "kind=Access-Request|user=ann|station=00-10-A4-23-19-C0|connectInfo=54"
+        let out = try rows(
+            [
+                event("radius", facts: [first, "kind=Access-Challenge|address=10.1.1.1|message=Code?"], at: 1),
+                event("radius", facts: ["kind=Access-Request|user=other", "kind=Access-Accept|address=10.2.2.2"], at: 3),
+                // Sent before the one that got an answer.
+                event("radius", facts: [first], status: .unanswered, at: 1),
+                event("radius", facts: ["kind=Access-Request|user=eve|station=555", "kind=Access-Reject"], status: .error, at: 5),
+                event("radius", facts: ["kind=Accounting-Request|user=ann", "kind=Accounting-Response"], at: 6),
+                event("radius", facts: ["kind=Access-Request|user=bob"], status: .unanswered, at: 7),
+            ], &layout)
+        #expect(out.map { $0["username"] } == ["ann", "eve"] && out.map { $0["result"] } == ["success", "failed"])
+        #expect(out[0]["mac"] == "00:10:a4:23:19:c0" && out[0]["framed_addr"] == "10.1.1.1" && out[0]["reply_msg"] == "Code?")
+        #expect(out[0]["ts"] == "101.000000" && out[0]["ttl"] == "2.000000" && out[0]["connect_info"] == "54")
+        #expect(out[1]["mac"] == "(empty)")
+        #expect(out[1]["ttl"] == nil)
+        let rest = try layout.finish().map(columns)
+        #expect(rest.map { $0["username"] } == ["bob"] && rest[0]["result"] == "unknown" && layout.finish().isEmpty)
+    }
+
+    @Test("snmp.log has one line for each connection, with the community")
+    func snmp() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("snmp", facts: [
+                    "kind=GetRequest|version=2c|community=s3cret|bindings=2",
+                    "kind=Response|version=2c|community=s3cret|bindings=2|description=Router|uptime=500",
+                ], at: 10),
+                event("snmp", facts: ["kind=GetBulkRequest|version=2c|community=s3cret|bindings=1"], status: .unanswered, at: 12),
+                event("snmp", facts: ["kind=GetNextRequest|version=2c|community=s3cret|bindings=3"], status: .unanswered, at: 9),
+                event("snmp", facts: ["kind=encrypted|version=3|community="], at: 9, uid: "C2"),
+                event("snmp", facts: ["kind=Report|version=3|community=ann|bindings=1"], at: 10, uid: "C2"),
+            ], &layout)
+        #expect(out.isEmpty)
+        let rest = try layout.finish().map(columns)
+        #expect(rest.count == 2 && rest[0]["community"] == "s3cret" && rest[0]["version"] == "2c")
+        #expect(rest[0]["get_requests"] == "5" && rest[0]["get_bulk_requests"] == "1" && rest[0]["get_responses"] == "2")
+        #expect(rest[0]["set_requests"] == "0" && rest[0]["display_string"] == "Router" && rest[0]["up_since"] == "105.000000")
+        #expect(rest[0]["ts"] == "109.000000" && rest[0]["duration"] == "3.000000")
+        #expect(rest[1]["community"] == "ann" && rest[1]["get_requests"] == "0" && rest[1]["version"] == "3")
+    }
+
+    @Test("ntlm.log tells who logged in where")
+    func ntlm() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("ntlm", facts: ["user=ann|domain=CORP|serverComputer=FILES|serverDNSName=files.test|isAccepted=T"]),
+                event("ntlm", facts: ["workstation=PC1"], status: .unanswered),
+            ], &layout)
+        #expect(out[0]["username"] == "ann" && out[0]["domainname"] == "CORP" && out[0]["success"] == "T")
+        #expect(out[0]["server_dns_computer_name"] == "files.test" && out[0]["server_nb_computer_name"] == "FILES")
+        #expect(out[1]["hostname"] == "PC1" && out[1]["success"] == nil && out[1]["username"] == nil)
+        #expect(ZeekLayout.withNTLMFirst(["smb", "ntlm"]) == ["ntlm", "smb"])
+        #expect(ZeekLayout.withNTLMFirst(["ssl", "ldap", "ntlm"]) == ["ssl", "ntlm", "ldap"])
+        #expect(ZeekLayout.withNTLMFirst(["http", "ntlm"]) == ["http"] && ZeekLayout.withNTLMFirst(["dns"]) == ["dns"])
+    }
+
     @Test("files.log says what was saved")
     func savedFile() throws {
         var layout = ZeekLayout()

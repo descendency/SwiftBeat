@@ -11,6 +11,9 @@ import SwiftFlowCore
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
     case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
+    case radius, snmp
+    /// The logins inside SMB, HTTP and LDAP.
+    case ntlm
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -85,6 +88,22 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
             [
                 ("user", .tacacsUser), ("port", .tacacsPort), ("remote_addr", .tacacsRemoteAddress),
                 ("command", .tacacsCommand), ("message", .tacacsMessage),
+            ]
+        case .radius:
+            [
+                ("user", .radiusUser), ("station", .radiusStation), ("framed_addr", .radiusAddress),
+                ("tunnel_client", .radiusTunnel), ("connect_info", .radiusConnectInfo), ("reply_msg", .radiusMessage),
+                ("nas", .radiusNAS), ("session", .radiusSession),
+            ]
+        case .snmp:
+            [
+                ("version", .snmpVersion), ("community", .snmpCommunity), ("user", .snmpUser),
+                ("operation", .snmpOperation), ("object", .snmpObject), ("display_string", .snmpDescription),
+            ]
+        case .ntlm:
+            [
+                ("user", .ntlmUser), ("domain", .ntlmDomain), ("host", .ntlmWorkstation),
+                ("target", .ntlmTargetName), ("server", .ntlmServer),
             ]
         case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
