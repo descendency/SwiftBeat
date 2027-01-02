@@ -221,6 +221,17 @@ extension PolicyEvent {
         case "xmpp":
             guard words.first == "AUTH" else { return nil }
             success = isOK
+        case "telnet", "rlogin":
+            guard words.first == "LOGIN" else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
+        case "ncp":
+            guard event.query?.hasPrefix("BINDERY.") == true, words.first?.hasSuffix("LOGIN") == true else { return nil }
+            (user, success) = (event.inspectionText(.ncpUser), isOK)
+        case "rsh":
+            // Other errors are about the command or the connection.
+            let answer = (event.response ?? "").lowercased()
+            guard isOK || ["denied", "incorrect"].contains(where: answer.contains) else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
         default:
             return nil
         }

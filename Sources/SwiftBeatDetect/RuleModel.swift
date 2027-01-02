@@ -66,7 +66,7 @@ public enum RuleProtocol: Equatable, Sendable {
         }
     }
 
-    /// False for protocols that nothing recognizes, such as `nfs`. Their
+    /// False for protocols that nothing recognizes, such as `doh2`. Their
     /// rules cannot match.
     public var isSupported: Bool {
         if case .other(let name) = self { return Self.analyzed.contains(name) }
@@ -80,6 +80,8 @@ public enum RuleProtocol: Equatable, Sendable {
         "radius", "snmp", "ntlm",
         "mqtt", "rfb", "irc", "irc-dcc-data", "xmpp",
         "rdp", "rdpeudp",
+        "telnet", "rlogin", "rsh", "portmapper", "mount", "nfs", "rpc",
+        "netbios", "ident", "finger", "bittorrent", "bittorrent-tracker", "gnutella", "ncp",
     ]
 
     /// The protocol of an analyzer's event, `nil` if no rule can name it.

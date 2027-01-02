@@ -19,8 +19,11 @@ struct Logs: AsyncParsableCommand {
             pe.log has the headers of Windows programs in files, and ocsp.log
             what was asked and answered about revoked certificates.
             rdp.log, rdpeudp.log, mqtt.log, rfb.log, irc.log, xmpp.log and
-            irc_dcc_data.log are
-            laid out in the same way.
+            irc_dcc_data.log are laid out in the same way.
+            telnet.log, rlogin.log and rsh.log have the logins of remote
+            shells, and portmapper.log, mount.log, nfs.log and rpc.log the
+            calls of ONC RPC. netbios.log, ident.log, finger.log, gnutella.log
+            and ncp.log follow, and bittorrent.log and bittorrent_tracker.log.
             netflow.log has the flows that routers reported with NetFlow or
             IPFIX, sflow.log the packets that switches sampled with sFlow,
             and sflow_counters.log the counters of their interfaces. Passwords are left out, but a syslog message is copied as

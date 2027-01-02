@@ -202,12 +202,15 @@ public struct ZeekLayout: Sendable {
 
     private static func service(_ flow: Flow) -> String? {
         guard !flow.services.isEmpty else { return nil }
-        let services = withNTLMFirst(flow.services).map { name in
+        // Zeek does not name the session that carries SMB.
+        let names = flow.services.filter { $0 != "netbios" || flow.services.count == 1 }
+        let services = withNTLMFirst(names).map { name in
             switch name {
             case "ldap": flow.transport == .udp ? "ldap_udp" : "ldap_tcp"
             case "krb5": flow.transport == .udp ? "krb" : "krb_tcp"
             case "pgsql": "postgresql"
             case "dnp3": flow.transport == .udp ? "dnp3_udp" : "dnp3_tcp"
+            case "bittorrent-tracker": "bittorrenttracker"
             default: name
             }
         }

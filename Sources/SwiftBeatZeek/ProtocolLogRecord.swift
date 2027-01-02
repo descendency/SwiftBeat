@@ -20,6 +20,14 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
     case ircData = "irc_dcc_data"
     /// Remote desktops, and their connections over UDP.
     case rdp, rdpeudp
+    case telnet, rlogin, rsh
+    /// ONC RPC, with `rpc` for the programs without a log of their own.
+    case portmapper, mount, nfs, rpc
+    /// Datagrams and sessions. The names are in `dns`.
+    case netbios
+    case ident, finger, gnutella, ncp
+    case bittorrent
+    case bittorrentTracker = "bittorrent_tracker"
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -39,6 +47,7 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case "ssh-auth": self = .sshAuth
         case "ssh-channel": self = .sshChannel
         case "ssh-forward": self = .sshForward
+        case "bittorrent-tracker": self = .bittorrentTracker
         default: self.init(rawValue: transactionType)
         }
     }
@@ -132,6 +141,17 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
             ]
         case .xmpp: [("from", .xmppFrom), ("to", .xmppTo)]
         case .ircData: [("arg", .ircFilename)]
+        case .telnet: [("user", .loginUser), ("terminal", .loginTerminal)]
+        case .rlogin: [("user", .loginUser), ("client_user", .loginClientUser), ("terminal", .loginTerminal)]
+        case .rsh: [("user", .loginUser), ("client_user", .loginClientUser), ("command", .loginCommand)]
+        case .portmapper, .rpc: [("version", .rpcVersion), ("program", .rpcProgram), ("user", .rpcUser), ("host", .rpcHost)]
+        case .netbios: [("source", .netbiosSource), ("destination", .netbiosDestination)]
+        case .ident: [("user", .identUser), ("system", .identSystem)]
+        case .finger: [("user", .fingerUser), ("host", .fingerHost)]
+        case .bittorrent, .bittorrentTracker: [("info_hash", .bitTorrentHash), ("peer", .bitTorrentPeer), ("client", .bitTorrentClient)]
+        case .gnutella: [("user_agent", .gnutellaAgent), ("search", .gnutellaQuery)]
+        case .ncp: [("function", .ncpFunction), ("user", .ncpUser)]
+        case .mount, .nfs: [("version", .rpcVersion), ("path", .rpcPath), ("user", .rpcUser), ("host", .rpcHost)]
         case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
     }

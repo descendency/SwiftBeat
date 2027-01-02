@@ -241,7 +241,7 @@ struct ApplicationProtocolRuleTests {
     @Test("Rules that cannot match are counted")
     func unsupported() {
         let engine = DetectionEngine(rules: RuleSet.parse(text: """
-            alert nfs any any -> any any (msg:"no such analyzer"; sid:1;)
+            alert doh2 any any -> any any (msg:"no such analyzer"; sid:1;)
             alert http any any -> any any (content:"raw"; http.uri; content:"/"; sid:2;)
             alert ssh any any -> any any (msg:"fine"; sid:3;)
             """).rules)

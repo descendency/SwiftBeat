@@ -110,7 +110,10 @@ extension ZeekLayout {
         var row = start("dns", transaction, time)
         row.set("proto", Self.transport(transaction.transport))
         row.set("rtt", seconds: transaction.latency.map(seconds))
-        row.set("query", (transaction.bufferText(.dnsQuery) ?? transaction.query)?.lowercased())
+        let isNetBIOS = transaction.server.port == 137 || transaction.client.port == 137
+        let query = transaction.bufferText(.dnsQuery) ?? transaction.query
+        // Zeek writes a name of NetBIOS as it is, without its last byte.
+        row.set("query", isNetBIOS ? query?.components(separatedBy: "<").first : query?.lowercased())
         if let header = transaction.dnsHeader {
             row.set("trans_id", Int(header.id))
             if let value = header.queryClass {
@@ -120,7 +123,7 @@ extension ZeekLayout {
             if let value = header.queryType {
                 row.set("qtype", Int(value))
                 let name = DNSSummaryFields.queryType(fromQuerySummary: transaction.query)
-                row.set("qtype_name", value == 255 ? "*" : name?.hasPrefix("TYPE") == false ? name : "query-\(value)")
+                row.set("qtype_name", value == 255 ? "*" : value == 32 ? "NIMLOC" : value == 33 ? "SRV" : name?.hasPrefix("TYPE") == false ? name : "query-\(value)")
             }
             if let value = header.responseCode {
                 row.set("rcode", Int(value))
@@ -132,7 +135,7 @@ extension ZeekLayout {
             row.set("RA", header.isRecursionAvailable)
             row.set("Z", Int(header.reserved))
             row.set("opcode", Int(header.opcode))
-            row.set("opcode_name", operations[header.opcode] ?? "opcode-\(header.opcode)")
+            row.set("opcode_name", (isNetBIOS ? nameOperations : operations)[header.opcode] ?? "opcode-\(header.opcode)")
         }
         row.set("rejected", transaction.dnsHeader.map { $0.responseCode != nil && $0.recordCount == 0 } ?? false)
         if !transaction.dnsAnswers.isEmpty {
@@ -173,6 +176,9 @@ extension ZeekLayout {
     }
     private static let classes: [UInt16: String] = [
         1: "C_INTERNET", 2: "C_CSNET", 3: "C_CHAOS", 4: "C_HESOD", 254: "C_NONE", 255: "C_ANY",
+    ]
+    private static let nameOperations: [UInt8: String] = [
+        0: "netbios-query", 5: "netbios-registration", 6: "netbios-release", 7: "netbios-wack", 8: "netbios-refresh",
     ]
     private static let operations: [UInt8: String] = [
         0: "query", 1: "inverse-query", 2: "server-status", 4: "notify", 5: "dynamic-update", 6: "dso",
