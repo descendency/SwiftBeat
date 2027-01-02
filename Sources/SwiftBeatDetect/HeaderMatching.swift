@@ -19,8 +19,14 @@ struct HeaderMatcher {
     /// The orientation in which `rule`'s header matches `packet`, or nil
     /// if it doesn't match. For `<>` rules the forward orientation is
     /// tried first.
-    func match(_ header: RuleHeader, _ packet: PacketInspection) -> Orientation? {
-        guard protocolMatches(header.proto, packet.transport) else { return nil }
+    ///
+    /// A packet alone does not show its application protocol, so a rule for
+    /// one only matches if the caller checks that protocol itself and passes
+    /// `assumingProtocol`.
+    func match(_ header: RuleHeader, _ packet: PacketInspection, assumingProtocol: Bool = false) -> Orientation? {
+        let isAssumed = assumingProtocol && header.proto.isApplicationLayer
+            && (packet.transport == .tcp || packet.transport == .udp)
+        guard isAssumed || protocolMatches(header.proto, packet.transport) else { return nil }
 
         if orientationMatches(
             sourceAddr: header.source, sourcePort: header.sourcePort,
@@ -153,7 +159,8 @@ struct HeaderMatcher {
         case .tcp: tx.transport == "tcp"
         case .udp: tx.transport == "udp"
         case .ip: true
-        case .icmp, .other: false
+        case .other: tx.proto == proto
+        case .icmp: false
         }
     }
 }

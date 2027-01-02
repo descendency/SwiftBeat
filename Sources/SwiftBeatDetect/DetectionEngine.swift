@@ -8,12 +8,18 @@ import SwiftBeatCore
 /// - **Packet path** — `tcp`/`udp`/`icmp`/`ip` rules whose content (if
 ///   any) is on the raw payload. Header and payload content are checked
 ///   per packet, and TCP content also across packets by `StreamInspector`.
-/// - **Transaction path** — `http`/`dns`/`tls` rules, or any rule with
-///   content on an app-layer buffer (`http.uri`, `dns.query`, …).
-///   Checked per completed transaction.
+/// - **Transaction path** — rules for an application protocol, or any rule
+///   with content on an app-layer buffer (`http.uri`, `dns.query`, …).
+///   Checked per completed transaction. A rule for an application protocol
+///   with content on the raw payload is on the packet path instead, and
+///   waits until a transaction shows that the connection has that protocol.
 /// - **Deferred** — rules with an uninterpreted keyword (`pcre`,
 ///   `byte_test`, …), which would represent a constraint we'd be
 ///   ignoring, so they don't fire and risk a false positive.
+///
+/// `pass` rules come first and never alert. They suppress the alerts of the
+/// packet, or of the whole connection (`Rule.passesWholeFlow`), which needs a
+/// `FlowbitStore`.
 ///
 /// Within each bucket a fast-pattern prefilter (`PrefilterIndex`, backed
 /// by Aho–Corasick) narrows the rules fully evaluated for a given buffer.
@@ -29,19 +35,24 @@ public struct DetectionEngine: Sendable {
         /// Packet rules that also match content split across TCP segments.
         public var streamRules = 0
         public var deferredForKeyword = 0
+        /// Rules for protocols that SwiftBeat does not recognize.
         public var skippedProtocol = 0
+        /// Rules that cannot match, for one of the two reasons above.
+        public var inactiveRules: Int { deferredForKeyword + skippedProtocol }
+        /// The `pass` rules among those that are active.
+        public var passRules = 0
         /// Rules across all buckets that carry a fast pattern (the rest
         /// are always-evaluated: header-only or negated-content-only).
         public var fastPatternRules = 0
     }
 
     private let matcher: HeaderMatcher
-    private let tcpIndex: PrefilterIndex
-    private let udpIndex: PrefilterIndex
-    private let icmpIndex: PrefilterIndex
-    private let ipIndex: PrefilterIndex
-    private let transactionIndex: PrefilterIndex
-    /// The `tcp` and `ip` rules that apply to a byte stream.
+    /// The rules of each path. Those of `pass` are apart, since they go first.
+    private let passing: Buckets
+    private let reporting: Buckets
+    /// Some rules on the packet path need to know the application protocol.
+    private let needsProtocol: Bool
+    /// The rules that apply to a byte stream, `pass` rules first.
     let streamIndex: PrefilterIndex
     /// The loaded `dataset`/`datarep` files referenced by the rules.
     private let datasets: DatasetStore
@@ -62,12 +73,8 @@ public struct DetectionEngine: Sendable {
         }
         self.datasets = datasets
 
-        var tcp: [Rule] = [], tcpPCRE: [[CompiledPCRE]] = []
-        var udp: [Rule] = [], udpPCRE: [[CompiledPCRE]] = []
-        var icmp: [Rule] = [], icmpPCRE: [[CompiledPCRE]] = []
-        var ip: [Rule] = [], ipPCRE: [[CompiledPCRE]] = []
-        var transaction: [Rule] = [], transactionPCRE: [[CompiledPCRE]] = []
-        var stream: [Rule] = [], streamPCRE: [[CompiledPCRE]] = []
+        var passing = Collected(), reporting = Collected(), passingStream = Collected(), stream = Collected()
+        var needsProtocol = false
         var stats = Stats()
         stats.totalRules = rules.count
 
@@ -99,55 +106,88 @@ public struct DetectionEngine: Sendable {
                 continue
             }
 
-            switch rule.header.proto {
-            case .http, .dns, .tls:
-                transaction.append(rule)
-                transactionPCRE.append(compiled)
-                stats.transactionRules += 1
-            case .other:
+            guard rule.header.proto.isSupported else {
                 stats.skippedProtocol += 1
                 continue
-            case .tcp, .udp, .icmp, .ip:
-                if appLayer {
-                    transaction.append(rule)
-                    transactionPCRE.append(compiled)
-                    stats.transactionRules += 1
+            }
+            // No path has both the bytes of packets and the fields of a protocol.
+            if rule.referencesAppLayerBuffer && rule.inspectsPayload {
+                stats.deferredForKeyword += 1
+                continue
+            }
+
+            let isPass = rule.header.action == .pass
+            if isPass { stats.passRules += 1 }
+            func add(to path: WritableKeyPath<Collected, [CompiledRule]>) {
+                if isPass {
+                    passing[keyPath: path].append((rule, compiled))
                 } else {
-                    stats.packetRules += 1
-                    if rule.appliesToStream {
-                        stream.append(rule)
-                        streamPCRE.append(compiled)
-                        stats.streamRules += 1
-                    }
-                    switch rule.header.proto {
-                    case .tcp: tcp.append(rule); tcpPCRE.append(compiled)
-                    case .udp: udp.append(rule); udpPCRE.append(compiled)
-                    case .icmp: icmp.append(rule); icmpPCRE.append(compiled)
-                    case .ip: ip.append(rule); ipPCRE.append(compiled)
-                    default: break
-                    }
+                    reporting[keyPath: path].append((rule, compiled))
                 }
+            }
+            if appLayer && !rule.inspectsPayload {
+                add(to: \.transaction)
+                stats.transactionRules += 1
+                continue
+            }
+            stats.packetRules += 1
+            if rule.appliesToStream {
+                if isPass { passingStream.tcp.append((rule, compiled)) } else { stream.tcp.append((rule, compiled)) }
+                stats.streamRules += 1
+            }
+            switch rule.header.proto {
+            case .tcp: add(to: \.tcp)
+            case .udp: add(to: \.udp)
+            case .icmp: add(to: \.icmp)
+            case .ip: add(to: \.ip)
+            case .http, .dns, .tls, .other:
+                needsProtocol = true
+                add(to: \.tcp)
+                add(to: \.udp)
             }
         }
 
-        let tcpIndex = PrefilterIndex(rules: tcp, compiledPCREs: tcpPCRE)
-        let udpIndex = PrefilterIndex(rules: udp, compiledPCREs: udpPCRE)
-        let icmpIndex = PrefilterIndex(rules: icmp, compiledPCREs: icmpPCRE)
-        let ipIndex = PrefilterIndex(rules: ip, compiledPCREs: ipPCRE)
-        let transactionIndex = PrefilterIndex(rules: transaction, compiledPCREs: transactionPCRE)
-
-        stats.fastPatternRules =
-            tcpIndex.fastPatternCount + udpIndex.fastPatternCount
-            + icmpIndex.fastPatternCount + ipIndex.fastPatternCount
-            + transactionIndex.fastPatternCount
-
-        self.tcpIndex = tcpIndex
-        self.udpIndex = udpIndex
-        self.icmpIndex = icmpIndex
-        self.ipIndex = ipIndex
-        self.transactionIndex = transactionIndex
-        self.streamIndex = PrefilterIndex(rules: stream, compiledPCREs: streamPCRE)
+        self.passing = Buckets(passing)
+        self.reporting = Buckets(reporting)
+        self.needsProtocol = needsProtocol
+        stats.fastPatternRules = self.passing.fastPatternCount + self.reporting.fastPatternCount
+        self.streamIndex = PrefilterIndex(passingStream.tcp + stream.tcp)
         self.stats = stats
+    }
+
+    private typealias CompiledRule = (rule: Rule, pcre: [CompiledPCRE])
+
+    private struct Collected {
+        var tcp: [CompiledRule] = [], udp: [CompiledRule] = [], icmp: [CompiledRule] = [], ip: [CompiledRule] = []
+        var transaction: [CompiledRule] = []
+    }
+
+    private struct Buckets: Sendable {
+        let tcp, udp, icmp, ip, transaction: PrefilterIndex
+
+        init(_ rules: Collected) {
+            tcp = PrefilterIndex(rules.tcp)
+            udp = PrefilterIndex(rules.udp)
+            icmp = PrefilterIndex(rules.icmp)
+            ip = PrefilterIndex(rules.ip)
+            transaction = PrefilterIndex(rules.transaction)
+        }
+
+        /// The rules with a fast pattern. Those for an application protocol
+        /// are in two buckets and count once.
+        var fastPatternCount: Int {
+            tcp.fastPatternCount + icmp.fastPatternCount + ip.fastPatternCount + transaction.fastPatternCount
+                + udp.fastPatternCount(where: { !$0.header.proto.isApplicationLayer })
+        }
+
+        func index(for transport: PacketInspection.Transport) -> PrefilterIndex? {
+            switch transport {
+            case .tcp: tcp
+            case .udp: udp
+            case .icmp: icmp
+            case .other: nil
+            }
+        }
     }
 
     // MARK: Packet path
@@ -160,16 +200,38 @@ public struct DetectionEngine: Sendable {
         let provider: (BufferKind) -> [UInt8]? = { $0 == .payload ? payload : nil }
         let flowKey = flowbits.map { _ in FlowKey(packet: packet) }
 
-        var alerts: [Alert] = []
-        switch packet.transport {
-        case .tcp: evaluatePacket(tcpIndex, packet, provider, flowbits, flowKey, into: &alerts)
-        case .udp: evaluatePacket(udpIndex, packet, provider, flowbits, flowKey, into: &alerts)
-        case .icmp: evaluatePacket(icmpIndex, packet, provider, flowbits, flowKey, into: &alerts)
-        case .other: break
+        if stats.passRules > 0 {
+            if let flowbits, let flowKey, flowbits.state(flowKey)?.isPassed == true { return [] }
+            let passed = matches(in: passing, packet, provider, flowbits, flowKey)
+            if let flowbits, let flowKey {
+                if passed.contains(where: { $0.passesWholeFlow(transport: packet.transport) }) {
+                    flowbits.passFlow(flowKey)
+                } else if !packet.payload.isEmpty {
+                    flowbits.notePacket(from: packet.sender, passed: !passed.isEmpty, in: flowKey)
+                }
+            }
+            guard passed.isEmpty else { return [] }
+        }
+        return matches(in: reporting, packet, provider, flowbits, flowKey)
+            .filter { !$0.flowbitNoAlert }
+            .map { makeAlert($0, packet) }
+    }
+
+    /// The rules that match a packet completely. Their flowbits are applied.
+    private func matches(
+        in buckets: Buckets,
+        _ packet: PacketInspection,
+        _ provider: (BufferKind) -> [UInt8]?,
+        _ flowbits: FlowbitStore?,
+        _ flowKey: FlowKey?
+    ) -> [Rule] {
+        var found: [Rule] = []
+        if let index = buckets.index(for: packet.transport) {
+            evaluatePacket(index, packet, provider, flowbits, flowKey, into: &found)
         }
         // `ip` rules apply regardless of transport.
-        evaluatePacket(ipIndex, packet, provider, flowbits, flowKey, into: &alerts)
-        return alerts
+        evaluatePacket(buckets.ip, packet, provider, flowbits, flowKey, into: &found)
+        return found
     }
 
     private func evaluatePacket(
@@ -178,24 +240,35 @@ public struct DetectionEngine: Sendable {
         _ provider: (BufferKind) -> [UInt8]?,
         _ flowbits: FlowbitStore?,
         _ flowKey: FlowKey?,
-        into alerts: inout [Alert]
+        into found: inout [Rule]
     ) {
         for i in index.candidateIndices(buffer: provider) {
             let rule = index.rules[i]
-            guard let orientation = matcher.match(rule.header, packet) else { continue }
-            if let flow = rule.flowSpec, !flowMatchesPacket(flow, orientation) { continue }
+            guard let orientation = matcher.match(rule.header, packet, assumingProtocol: true) else { continue }
+            if let flow = rule.flowSpec, !flowMatchesPacket(flow, packet, orientation) { continue }
             if !icmpMatches(rule, packet) { continue }
             if !auxiliaryMatches(rule, packet: packet, buffer: provider) { continue }
             guard ContentEvaluator.matches(rule.contentMatches, buffer: provider) else { continue }
             guard pcreMatches(index.compiledPCREs[i], buffer: provider) else { continue }
             guard datasetMatches(rule, buffer: provider) else { continue }
+            guard protocolIsKnown(rule, packet, flowKey, flowbits) else { continue }
             guard flowbitGatePasses(rule, key: flowKey, store: flowbits) else { continue }
-            // The rule fully matched: apply its bit changes, then alert
-            // unless it asked to stay silent (`noalert`).
             applyFlowbits(rule, key: flowKey, store: flowbits)
-            if rule.flowbitNoAlert { continue }
-            alerts.append(makeAlert(rule, packet))
+            found.append(rule)
         }
+    }
+
+    /// Whether the connection has the application protocol of a rule whose
+    /// content matched. If nothing has shown the protocol yet, the match waits
+    /// for it.
+    private func protocolIsKnown(
+        _ rule: Rule, _ packet: PacketInspection, _ key: FlowKey?, _ store: FlowbitStore?
+    ) -> Bool {
+        guard rule.header.proto.isApplicationLayer else { return true }
+        guard let key, let store else { return false }
+        if store.state(key)?.protocols.contains(rule.header.proto) == true { return true }
+        store.hold(.init(rule: rule, alert: makeAlert(rule, packet)), in: key)
+        return false
     }
 
     // MARK: Stream path
@@ -207,6 +280,8 @@ public struct DetectionEngine: Sendable {
         case report(Alert)
         /// Matched, but the rule asked for no alert.
         case silent
+        /// A `pass` rule matched, so nothing else of the connection counts.
+        case passed
     }
 
     /// Whether the content of a stream rule is in `bytes`. A rule that counts
@@ -219,16 +294,27 @@ public struct DetectionEngine: Sendable {
             && pcreMatches(streamIndex.compiledPCREs[index], buffer: provider)
     }
 
+    /// Whether a `pass` rule covers what `packet` adds to a stream.
+    func isPassed(_ packet: PacketInspection, _ flowbits: FlowbitStore?) -> Bool {
+        guard stats.passRules > 0, let state = flowbits?.state(FlowKey(packet: packet)) else { return false }
+        return state.isPassed || state.passedSenders.contains(packet.sender)
+    }
+
     /// Checks everything except content, and applies the rule's flowbits.
     func streamAlert(
         _ index: Int, _ packet: PacketInspection, flowbits: FlowbitStore?
     ) -> StreamOutcome? {
         let rule = streamIndex.rules[index]
-        guard let orientation = matcher.match(rule.header, packet) else { return nil }
-        if let flow = rule.flowSpec, !flowMatchesPacket(flow, orientation) { return nil }
+        guard let orientation = matcher.match(rule.header, packet, assumingProtocol: true) else { return nil }
+        if let flow = rule.flowSpec, !flowMatchesPacket(flow, packet, orientation) { return nil }
         let key = flowbits.map { _ in FlowKey(packet: packet) }
+        guard protocolIsKnown(rule, packet, key, flowbits) else { return nil }
         guard flowbitGatePasses(rule, key: key, store: flowbits) else { return nil }
         applyFlowbits(rule, key: key, store: flowbits)
+        if rule.header.action == .pass {
+            if let key { flowbits?.passFlow(key) }
+            return .passed
+        }
         return rule.flowbitNoAlert ? .silent : .report(makeAlert(rule, packet))
     }
 
@@ -360,13 +446,17 @@ public struct DetectionEngine: Sendable {
         return true
     }
 
-    /// Flow on the stateless packet path: direction is enforced via the
-    /// orientation the header matched; `established`/`stateless` are
-    /// treated as satisfied (a payload-bearing packet is effectively
+    /// Flow on the packet path. Which side of the connection sent the packet
+    /// decides about the direction. If that is unknown, the orientation in
+    /// which the header matched stands in for it. `established`/`stateless`
+    /// are treated as satisfied (a payload-bearing packet is effectively
     /// established, and that is when content rules match anyway).
-    private func flowMatchesPacket(_ flow: FlowSpec, _ orientation: HeaderMatcher.Orientation) -> Bool {
-        if flow.toServer && orientation != .forward { return false }
-        if flow.toClient && orientation != .reversed { return false }
+    private func flowMatchesPacket(
+        _ flow: FlowSpec, _ packet: PacketInspection, _ orientation: HeaderMatcher.Orientation
+    ) -> Bool {
+        let isToServer = packet.isFromClient ?? (orientation == .forward)
+        if flow.toServer && !isToServer { return false }
+        if flow.toClient && isToServer { return false }
         return true
     }
 
@@ -381,25 +471,80 @@ public struct DetectionEngine: Sendable {
         at timestamp: Date,
         flowbits: FlowbitStore? = nil
     ) -> [Alert] {
-        guard !transactionIndex.rules.isEmpty else { return [] }
-        let provider: (BufferKind) -> [UInt8]? = { transaction.buffers[$0] }
-        let flowKey = flowbits.map { _ in FlowKey(transaction: transaction) }
-
+        let key = flowbits.map { _ in FlowKey(transaction: transaction) }
+        let passes = stats.passRules > 0
+        func isPassed() -> Bool {
+            guard passes, let key else { return false }
+            return flowbits?.state(key)?.isPassed == true
+        }
         var alerts: [Alert] = []
-        for i in transactionIndex.candidateIndices(buffer: provider) {
-            let rule = transactionIndex.rules[i]
-            guard matcher.matchesTransaction(rule.header, transaction) else { continue }
-            if let flow = rule.flowSpec, !flowMatchesTransaction(flow, transaction) { continue }
-            if !auxiliaryMatches(rule, packet: nil, buffer: provider) { continue }
-            guard ContentEvaluator.matches(rule.contentMatches, buffer: provider) else { continue }
-            guard pcreMatches(transactionIndex.compiledPCREs[i], buffer: provider) else { continue }
-            guard datasetMatches(rule, buffer: provider) else { continue }
-            guard flowbitGatePasses(rule, key: flowKey, store: flowbits) else { continue }
-            applyFlowbits(rule, key: flowKey, store: flowbits)
-            if rule.flowbitNoAlert { continue }
-            alerts.append(makeTransactionAlert(rule, transaction, at: timestamp))
+        if needsProtocol, let flowbits, let key, !isPassed() {
+            alerts = release(flowbits.identify(key, as: transaction.proto), key, flowbits)
+        }
+        if isPassed() { return [] }
+        if passes, !matches(in: passing.transaction, transaction, key, flowbits).isEmpty {
+            if let key { flowbits?.passFlow(key) }
+            return []
+        }
+        for (rule, source) in matches(in: reporting.transaction, transaction, key, flowbits) where !rule.flowbitNoAlert {
+            if passes, let key, flowbits?.state(key)?.passedSenders.contains(source.sender) == true { continue }
+            alerts.append(makeTransactionAlert(rule, source, at: timestamp))
         }
         return alerts
+    }
+
+    /// Reports the matches that waited for the protocol of their connection.
+    private func release(_ held: [FlowbitStore.HeldMatch], _ key: FlowKey, _ flowbits: FlowbitStore) -> [Alert] {
+        var alerts: [Alert] = []
+        let passes = held.filter { $0.rule.header.action == .pass }
+        let others = held.filter { $0.rule.header.action != .pass }
+        for match in passes + others where flowbitGatePasses(match.rule, key: key, store: flowbits) {
+            applyFlowbits(match.rule, key: key, store: flowbits)
+            if match.rule.header.action == .pass {
+                flowbits.passFlow(key)
+                return []
+            }
+            if !match.rule.flowbitNoAlert { alerts.append(match.alert) }
+        }
+        return alerts
+    }
+
+    /// The rules that match a transaction, each with the side of it that
+    /// matched. Their flowbits are applied.
+    private func matches(
+        in index: PrefilterIndex, _ transaction: InspectableTransaction, _ key: FlowKey?, _ flowbits: FlowbitStore?
+    ) -> [(rule: Rule, side: InspectableTransaction)] {
+        guard !index.rules.isEmpty else { return [] }
+        var found: [(rule: Rule, side: InspectableTransaction)] = []
+        var matched: Set<Int> = []
+        for side in [transaction, transaction.reply].compactMap({ $0 }) {
+            let isReply = side.toServer != transaction.toServer
+            let provider: (BufferKind) -> [UInt8]? = { side.buffers[$0] }
+            for i in index.candidateIndices(buffer: provider) where !matched.contains(i) {
+                let rule = index.rules[i]
+                // The first side has the fields of both, so only rules that ask
+                // for the server need the second. In SSH both have the same fields.
+                if isReply, rule.flowSpec?.toClient != true, transaction.proto != .other("ssh") { continue }
+                guard matcher.matchesTransaction(rule.header, side) else { continue }
+                if let flow = rule.flowSpec, !flowMatchesTransaction(flow, side) { continue }
+                if !auxiliaryMatches(rule, packet: nil, buffer: provider) { continue }
+                guard ContentEvaluator.matches(rule.contentMatches, buffer: provider) else { continue }
+                guard pcreMatches(index.compiledPCREs[i], buffer: provider) else { continue }
+                guard datasetMatches(rule, buffer: provider) else { continue }
+                guard flowbitGatePasses(rule, key: key, store: flowbits) else { continue }
+                // A connection can have thousands of commands, and a rule that
+                // names only the protocol is about the connection.
+                if case .other = rule.header.proto, rule.hasOnlyHeader, let key, let flowbits,
+                    !flowbits.reportOnce(rule.meta.sid, in: key)
+                {
+                    continue
+                }
+                applyFlowbits(rule, key: key, store: flowbits)
+                matched.insert(i)
+                found.append((rule, side))
+            }
+        }
+        return found
     }
 
     /// Flow on the transaction path: a completed transaction is
@@ -448,4 +593,12 @@ public struct DetectionEngine: Sendable {
             timestampSeconds: timestamp.timeIntervalSince1970, transport: tx.transport
         )
     }
+}
+
+extension PacketInspection {
+    var sender: Endpoint { Endpoint(address: sourceAddress, port: sourcePort ?? 0) }
+}
+
+extension InspectableTransaction {
+    var sender: Endpoint { Endpoint(address: clientAddress, port: clientPort ?? 0) }
 }

@@ -21,12 +21,29 @@ struct RendererContractTests {
             time: CaptureTime(wallClock: Date(timeIntervalSince1970: 0), offset: .zero),
             client: id.client, server: id.server, transport: .tcp)
         #expect(EveRecord(file: event).communityID == event.communityID)
-        #expect(FilesLogRecord(event: event).logLine.hasSuffix("\t3\t-\tcafe\t-"))
+        #expect(FilesLogRecord(event: event).logLine.hasSuffix("\t3\t-\tcafe\t-\t-"))
         let json = try JSONEncoder().encode(EveRecord(file: event))
         let object = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
         let fileinfo = try #require(object["fileinfo"] as? [String: Any])
         #expect(fileinfo["md5"] == nil)
         #expect(fileinfo["sha256"] as? String == "cafe")
+    }
+
+    @Test("A file that was moved in part has no hash, and says what is missing")
+    func partialFile() throws {
+        var file = FileObject(
+            fuid: "Fabc", source: "SMB", fromClient: false, mimeType: nil, totalBytes: 100, md5: "", sha256: "")
+        file.name = "a.txt"
+        file.missingBytes = 40
+        let event = FileEvent(
+            file: file, uid: "C1", communityID: "1:seeded-stamp=",
+            time: CaptureTime(wallClock: Date(timeIntervalSince1970: 0), offset: .zero),
+            client: id.client, server: id.server, transport: .tcp)
+        #expect(FilesLogRecord(event: event).logLine.hasSuffix("\t100\t-\t-\ta.txt\t40"))
+        #expect(FilesLogRecord.logHeader.hasSuffix("\tfilename\tmissing_bytes"))
+        let line = try EveEventRenderer().jsonLine(for: EveRecord(file: event))
+        // Suricata counts the bytes that it saw.
+        #expect(line.contains("\"size\":60") && !line.contains("sha256"))
     }
 
     @Test("Zeek fields escape control characters and a literal dash")

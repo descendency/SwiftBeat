@@ -86,7 +86,7 @@ struct Notices: AsyncParsableCommand {
             print(Notice.logHeader)
         }
 
-        let captureTask = Task { () -> Int in
+        let captureTask = Task { () -> (Int, UnreadFrames) in
             let writer = noticeLogPath.map { NoticeWriter(path: $0) }
             defer { writer?.close() }
 
@@ -118,21 +118,23 @@ struct Notices: AsyncParsableCommand {
                 }
             }
 
+            let unread: UnreadFrames
             if let filePath {
                 let reader = try openFileSource(path: filePath, filter: expression)
-                _ = try await analysis.run(defragmented(reader.packets()), bus: bus)
+                unread = try await analysis.run(defragmented(reader.packets()), bus: bus).unread
             } else {
                 let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
-                _ = try await analysis.run(defragmented(capture.packets()), bus: bus)
+                unread = try await analysis.run(defragmented(capture.packets()), bus: bus).unread
             }
-            return engine.noticeCount + intelCount.value
+            return (engine.noticeCount + intelCount.value, unread)
         }
 
         let sigintSource = installInterruptHandler(cancelling: captureTask)
         defer { sigintSource.cancel() }
 
-        let count = try await captureTask.value
+        let (count, unread) = try await captureTask.value
         writeStandardError("Raised \(count) notices.")
+        warn(about: unread)
     }
 }
 

@@ -11,8 +11,10 @@ struct Ids: AsyncParsableCommand {
         discussion: """
             Loads a Suricata-style rules file and matches traffic against
             it on two paths: packet headers and raw payload content, and
-            app-layer transactions (HTTP/DNS/TLS) with content on sticky
-            buffers like http.uri, dns.query, and tls.sni. Rules with an
+            app-layer transactions with content on sticky buffers like
+            http.uri, dns.query, tls.sni and ssh.software. A rule can name
+            any protocol that SwiftBeat analyzes, such as ssh or smb. A
+            pass rule suppresses the alerts of other rules. Rules with an
             uninterpreted keyword (byte_test, isdataat, …) are loaded but
             sit out, so alerts carry no unchecked-constraint false
             positives. flowbits/flowint state is tracked across a flow.
@@ -88,11 +90,11 @@ struct Ids: AsyncParsableCommand {
 
         let analysis = AnalysisEngine(secrets: try secrets.read())
 
-        let inactive = engine.stats.deferredForKeyword
+        let inactive = engine.stats.inactiveRules
         writeStandardError(
             "Loaded \(ruleSet.rules.count) rules (\(ruleSet.errors.count) parse errors); "
             + "\(engine.stats.packetRules) packet + \(engine.stats.transactionRules) transaction rules active."
-            + (inactive > 0 ? " \(inactive) rules use something that is not supported, and will not match." : "")
+            + (inactive > 0 ? " \(inactive) rules use a keyword or protocol that is not supported, and will not match." : "")
         )
         if stats { printLoadStats(engine.stats) }
 
@@ -177,6 +179,7 @@ struct Ids: AsyncParsableCommand {
                 inspected: engineStats.inspected,
                 transactions: engineStats.transactions,
                 connections: engineStats.connections,
+                unread: engineStats.unread,
                 alerts: collector.alerts,
                 suppressed: collector.suppressed,
                 perSid: collector.perSid
@@ -188,6 +191,7 @@ struct Ids: AsyncParsableCommand {
 
         let summary = try await captureTask.value
         writeStandardError(summary.text)
+        warn(about: summary.unread)
         if stats { printTopSignatures(summary, ruleSet: ruleSet) }
     }
 
@@ -196,6 +200,7 @@ struct Ids: AsyncParsableCommand {
         var inspected = 0
         var transactions = 0
         var connections = 0
+        var unread = UnreadFrames()
         var alerts = 0
         var suppressed = 0
         var perSid: [Int: Int] = [:]
@@ -215,6 +220,7 @@ struct Ids: AsyncParsableCommand {
               fast-pattern rules : \(stats.fastPatternRules)
               deferred (keyword) : \(stats.deferredForKeyword)
               skipped (protocol) : \(stats.skippedProtocol)
+              pass rules         : \(stats.passRules)
             """)
     }
 

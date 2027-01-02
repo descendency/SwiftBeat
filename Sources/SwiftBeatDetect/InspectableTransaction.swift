@@ -20,6 +20,9 @@ public struct InspectableTransaction: Sendable {
     /// is client→server). Reserved for `flow` evaluation.
     public let toServer: Bool
     public let buffers: [BufferKind: [UInt8]]
+    /// What the server sent, for rules with `flow:to_client`. `nil` if the
+    /// transaction describes one direction only.
+    public var replyBuffers: [BufferKind: [UInt8]]?
 
     public init(
         proto: RuleProtocol,
@@ -51,19 +54,23 @@ extension InspectableTransaction {
     /// mapping its exposed buffers to rule buffer kinds. Returns nil for
     /// events that aren't an app-layer transaction we match on.
     public init?(event: TransactionEvent) {
-        let proto: RuleProtocol
-        switch event.type {
-        case "http", "http2", "http3": proto = .http
-        case "dns": proto = .dns
-        case "tls": proto = .tls
-        default: return nil
-        }
+        guard let proto = RuleProtocol(eventType: event.type) else { return nil }
 
         var buffers: [BufferKind: [UInt8]] = [:]
         for (field, bytes) in event.inspectionFields {
             if let kind = Self.bufferKind(for: field) {
                 buffers[kind] = bytes
             }
+        }
+        var reply = buffers.filter { Self.isFromServer($0.key) }
+        func identify(_ field: TransactionField, in buffers: inout [BufferKind: [UInt8]]) {
+            guard let banner = event.inspectionFields[field], let parts = Self.sshParts(banner) else { return }
+            (buffers[.sshProto], buffers[.sshSoftware]) = (parts.version, parts.software)
+        }
+        identify(.sshClientVersion, in: &buffers)
+        identify(.sshServerVersion, in: &reply)
+        if event.inspectionFields[.smbCommand].map({ $0 == Array("TREE_CONNECT".utf8) }) == true {
+            buffers[.smbShare] = event.inspectionFields[.smbShare]
         }
 
         self.init(
@@ -76,6 +83,34 @@ extension InspectableTransaction {
             toServer: true,
             buffers: buffers
         )
+        replyBuffers = reply
+    }
+
+    /// The same transaction as the server's side of it: the server is the
+    /// source of what a rule looks at.
+    var reply: InspectableTransaction? {
+        replyBuffers.map { buffers in
+            InspectableTransaction(
+                proto: proto, transport: transport, clientAddress: serverAddress, clientPort: serverPort,
+                serverAddress: clientAddress, serverPort: clientPort, toServer: false, buffers: buffers)
+        }
+    }
+
+    private static func isFromServer(_ kind: BufferKind) -> Bool {
+        switch kind {
+        case .httpResponseBody, .httpStatus, .dnsQuery, .ja3sHash, .ja4sHash, .certSubject, .certIssuer,
+            .certSerial, .certFingerprint, .sshHasshServer:
+            true
+        default: false
+        }
+    }
+
+    /// The version and the software in `SSH-2.0-OpenSSH_9.6 comment`.
+    private static func sshParts(_ banner: [UInt8]) -> (version: [UInt8], software: [UInt8])? {
+        let parts = banner.split(separator: UInt8(ascii: "-"), maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].elementsEqual("SSH".utf8) else { return nil }
+        let end: Set<UInt8> = [0x20, 0x0D, 0x0A]
+        return (Array(parts[1]), Array(parts[2].prefix { !end.contains($0) }))
     }
 
     /// Maps an analyzer field to its rule buffer; nil for fields that
@@ -101,6 +136,8 @@ extension InspectableTransaction {
         case .tlsCertIssuer: .certIssuer
         case .tlsCertSerial: .certSerial
         case .tlsCertFingerprint: .certFingerprint
+        case .sshHassh: .sshHassh
+        case .sshHasshServer: .sshHasshServer
         default: nil
         }
     }

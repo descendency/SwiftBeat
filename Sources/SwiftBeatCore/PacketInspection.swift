@@ -45,6 +45,9 @@ public struct PacketInspection: Sendable {
     /// TCP control flags, for the `flags`/`tcp.flags` keyword; nil for
     /// non-TCP packets.
     public let tcpFlags: TCPFlags?
+    /// Whether the client of the connection sent the packet, for the `flow`
+    /// keyword. `nil` if that is unknown.
+    public let isFromClient: Bool?
 
     public init(
         sourceAddress: String,
@@ -61,7 +64,8 @@ public struct PacketInspection: Sendable {
         icmpType: UInt8? = nil,
         icmpCode: UInt8? = nil,
         ipTTL: UInt8? = nil,
-        tcpFlags: TCPFlags? = nil
+        tcpFlags: TCPFlags? = nil,
+        isFromClient: Bool? = nil
     ) {
         self.sourceAddress = sourceAddress
         self.destinationAddress = destinationAddress
@@ -78,6 +82,7 @@ public struct PacketInspection: Sendable {
         self.icmpCode = icmpCode
         self.ipTTL = ipTTL
         self.tcpFlags = tcpFlags
+        self.isFromClient = isFromClient
     }
 
     /// Parses a dotted-quad IPv4 string into a big-endian `UInt32`.

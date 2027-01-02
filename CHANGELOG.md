@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.44.0] - 2027-01-01
+
+### Added
+- `--key-log` opens SSL 3.0 to TLS 1.1, TLS 1.2 with CBC, CCM, Triple DES and RC4, and LDAP that
+  Kerberos or NTLM seals. `--keytab` reads a Kerberos keytab file.
+- `logs` writes `sflow.log` with the packets that switches sample, and `sflow_counters.log` with the
+  counters of their interfaces.
+- `files.log` has files of SMB and SFTP that were moved in part or out of order. Its new last
+  column `missing_bytes` says how much was not seen. `file_hash` has it too.
+- Attachments of mail above 4 MiB are in `files.log`.
+- `conn.log` names a QUIC connection that continues from another port, and `details` has the first
+  connection.
+- Captures of raw IP, PPP, FDDI and NFLOG, and frames with VN-Tag and PBB headers, are read.
+  Every command warns about frames that it could not read, and names their link type or EtherType.
+- QUIC is recognized on every port.
+- `ids` runs rules for `ssh`, `smb`, `smtp`, `imap`, `pop3`, `ftp`, `ldap`, `krb5`, `mysql`,
+  `pgsql`, `redis`, `sip`, `dhcp`, `ntp` and the other protocols that `logs` covers. A rule that
+  names only the protocol alerts once for a connection. New buffers are `ssh.proto`,
+  `ssh.software`, `ssh.hassh`, `ssh.hassh.server` and `smb.share`.
+
+### Fixed
+- `pass` rules suppress alerts instead of raising them. They go before all other rules. A rule about
+  addresses alone, an application protocol, or the content of a TCP stream lets the rest of the
+  connection pass, and others only the packet. Alerts raised before the match stay.
+- `ids` counts rules for a protocol that it does not know among those that will not match.
+- Rules for an application protocol with content but no buffer, such as
+  `alert http … (content:"x";)`, never matched. They now look at the packets of connections with
+  that protocol.
+- `flow:to_server` and `flow:to_client` follow the direction of the connection. `to_server` matched
+  the packets of both sides, and `to_client` matched none, in rules with `->`.
+
+### Changed
+- Use SwiftFlow 0.19.x.
+- The hashes of a file are unset if a part of it was not seen. `fileinfo` in EVE then has no
+  `sha256`.
+
 ## [0.43.0] - 2027-01-01
 
 ### Added

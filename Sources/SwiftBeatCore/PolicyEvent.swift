@@ -273,8 +273,9 @@ extension PolicyEvent {
         fields["source"] = .string(file.source)
         fields["mime_type"] = file.mimeType.map(PolicyValue.string) ?? .unset
         fields["total_bytes"] = .count(file.totalBytes)
-        fields["md5"] = .string(file.md5)
-        fields["sha256"] = .string(file.sha256)
+        fields["missing_bytes"] = .count(file.missingBytes ?? 0)
+        fields["md5"] = file.md5.isEmpty ? .unset : .string(file.md5)
+        fields["sha256"] = file.sha256.isEmpty ? .unset : .string(file.sha256)
         return PolicyEvent(name: "file_hash", ts: ts, fields: fields)
     }
 

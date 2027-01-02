@@ -88,5 +88,6 @@ enum AnalysisRunner {
 
         let summary = try captureResult.get()
         writeStandardError(summary.summaryText)
+        warn(about: summary.unread)
     }
 }

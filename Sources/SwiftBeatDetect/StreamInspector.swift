@@ -118,6 +118,7 @@ public final class StreamInspector: @unchecked Sendable {
             direction == .clientToServer ? (id.client, id.server) : (id.server, id.client)
         let packet = PacketInspection(
             streamFrom: source, to: destination, payload: piece, at: time)
+        guard !engine.isPassed(packet, flowbits) else { return [] }
         var alerts: [Alert] = []
         for rule in candidates {
             // The packet path reports a match inside one piece. It counts
@@ -136,8 +137,10 @@ public final class StreamInspector: @unchecked Sendable {
             // Also when flowbits refuse it: a bit set later must not revive it.
             side.matched[rule] = end
             side.sighted[rule] = nil
-            if case .report(let alert)? = engine.streamAlert(rule, packet, flowbits: flowbits) {
-                alerts.append(alert)
+            switch engine.streamAlert(rule, packet, flowbits: flowbits) {
+            case .report(let alert): alerts.append(alert)
+            case .passed: return []
+            case .silent, nil: break
             }
         }
         return alerts
