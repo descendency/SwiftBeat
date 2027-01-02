@@ -494,7 +494,8 @@ extension EveRecord {
             proto: EveRecord.name(of: flow.transport),
             payload: .flow(
                 state: flow.state.rawValue,
-                service: flow.service,
+                // Suricata has one name, that of the innermost protocol.
+                service: flow.services.last.map { $0 == "ssl" ? "tls" : $0 },
                 pktsToServer: flow.originatorPackets,
                 pktsToClient: flow.responderPackets,
                 bytesToServer: flow.originatorIPBytes,

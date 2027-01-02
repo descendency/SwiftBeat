@@ -102,7 +102,7 @@ struct EveEventTests {
         )
         let obj = try object(EveRecord(flow: record))
         #expect(obj["event_type"] as? String == "flow")
-        #expect(obj["app_proto"] as? String == "ssl")
+        #expect(obj["app_proto"] as? String == "tls")
         let flow = obj["flow"] as! [String: Any]
         #expect(flow["pkts_toserver"] as? Int == 5)
         #expect(flow["bytes_toclient"] as? Int == 800)
