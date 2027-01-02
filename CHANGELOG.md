@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.45.0] - 2027-01-02
+
 ### Added
 - Rules can use `bsize` on a buffer, and `startswith` and `endswith` on `content`. Rules with them
   did not run before. Content with `endswith` is looked for in single packets, not across TCP
@@ -13,6 +15,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - Traffic that a switch mirrors with ERSPAN type I is read.
 
 ### Changed
+- Uses SwiftFlow 0.20 and SwiftPacket 0.11.1.
 - **Breaking:** `service` in `conn.log` and in `connection_state_remove` has every protocol of a
   connection, as in Zeek: `smtp,ssl` after STARTTLS, `http,websocket`, or `ssl,http2` with
   `--key-log`. Before, the last one replaced the others. Policies that compare `service` with `==`
