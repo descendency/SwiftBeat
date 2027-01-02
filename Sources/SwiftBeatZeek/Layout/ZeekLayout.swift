@@ -133,6 +133,7 @@ public struct ZeekLayout: Sendable {
             // A last request over UDP can come after the end of its flow.
             let ended = stations.count < Self.maxStations ? [] : stations.keys.sorted().flatMap { rest(of: $0) }
             return ended + stations[transaction.uid ?? "", default: ZeekDNP3()].rows(for: transaction, time)
+        case "rdp": return (Self.rdp(transaction, time).map { [$0] } ?? []) + certificateRows(of: transaction, time)
         case "syslog": return [Self.syslog(transaction, time)]
         case "websocket": return [Self.websocket(transaction, time)]
         case "krb5": return Self.kerberos(transaction, time).map { [$0] } ?? []
@@ -151,12 +152,15 @@ public struct ZeekLayout: Sendable {
     /// Every certificate is a file, and a new one has a record in `x509`.
     private mutating func certificateRows(of transaction: Transaction, _ time: CaptureTime) -> [ZeekRow] {
         let now = time.wallClock.timeIntervalSince1970
-        let files = transaction.certificates.enumerated().map { file($1, isHost: $0 == 0, of: transaction, time) }
-        return files + transaction.certificates.enumerated().compactMap { index, certificate in
+        // RDP sends the chain the other way round, and Zeek does not tell its parts apart there.
+        let isRDP = transaction.type == "rdp"
+        let chain = isRDP ? transaction.certificates.reversed() : transaction.certificates
+        let files = chain.enumerated().map { file($1, isHost: isRDP || $0 == 0, of: transaction, time) }
+        return files + chain.enumerated().compactMap { index, certificate in
             if let last = certificates[certificate.sha256], now - last < 86_400 { return nil }
             if certificates.count >= Self.maxCertificates { certificates.removeAll() }
             certificates[certificate.sha256] = now
-            return Self.x509(certificate, at: now, isHost: index == 0)
+            return Self.x509(certificate, at: now, isHost: isRDP || index == 0)
         }
     }
 

@@ -41,6 +41,7 @@ func standardAnalyzers(
     registry.register(SwiftFlowCore.SyslogConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.ModbusConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.DNP3ConnectionAnalyzer.self)
+    registry.register(SwiftFlowCore.RDPConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.BGPConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.MQTTConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.RFBConnectionAnalyzer.self)

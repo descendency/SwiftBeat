@@ -41,7 +41,7 @@ extension ZeekLayout {
         var row = Self.start("files", transaction, time)
         row.set("ts", seconds: time.wallClock.timeIntervalSince1970)
         row.set("fuid", FileUID.generate())
-        row.set("source", "SSL")
+        row.set("source", transaction.type == "rdp" ? "RDP" : "SSL")
         row.set("depth", 0)
         row["analyzers"] = .list(["MD5", "SHA1", "SHA256", "X509"])
         row.set("mime_type", isHost ? "application/x-x509-user-cert" : "application/x-x509-ca-cert")

@@ -18,6 +18,8 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
     case mqtt, rfb, irc, xmpp
     /// The files that IRC clients send to each other.
     case ircData = "irc_dcc_data"
+    /// Remote desktops, and their connections over UDP.
+    case rdp, rdpeudp
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -88,6 +90,12 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
         case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
         case .dnp3: [("function", .dnp3Function), ("master", .dnp3Master), ("outstation", .dnp3Outstation)]
+        case .rdp:
+            [
+                ("cookie", .rdpCookie), ("security", .rdpSecurity), ("client_name", .rdpClientName),
+                ("client_build", .rdpClientBuild), ("encryption", .rdpEncryption), ("user", .rdpUser),
+            ]
+        case .rdpeudp: []
         case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
         case .ftpData: [("arg", .ftpFilename)]
         case .tacacs:

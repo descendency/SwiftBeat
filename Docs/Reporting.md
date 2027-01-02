@@ -63,7 +63,7 @@ events alongside the logs.
   a log with one line for each command: the shared columns, then `duration`,
   `request`, `response`, `outcome` and the fields of the protocol. Only
   `--layout zeek` gives them the columns of Zeek. EVE has no records for them.
-- sip, dhcp, ntp, syslog, coap, modbus, dnp3, bgp, tacacs, radius, snmp and ntlm have logs with the same layout.
+- sip, dhcp, ntp, syslog, coap, modbus, dnp3, rdp, rdpeudp, bgp, tacacs, radius, snmp and ntlm have logs with the same layout.
   The requester is the originator, so it can be the server of the connection. DHCP keeps
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
   In dnp3 the master station is always the originator. What a device reports by itself has the request
@@ -72,6 +72,10 @@ events alongside the logs.
   copied as it is, with any password in it. ntlm has the logins inside SMB, HTTP and LDAP, whose own logs stay
   as they are. In snmp, `community` is `<hidden>` unless it is `public` or `private`, because most devices take
   it as a password.
+- rdp has one line for each connection to a remote desktop. `security` is what the server picked. After
+  TLS or CredSSP the connection is in ssl.log too, and rdp.log shows the client and the user only with
+  `--key-log`. rdpeudp has the handshakes of RDP over UDP. The certificates of RDP's own encryption are in
+  x509.log.
 - `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
   is an object in JSON, and a list of `name=value` in TSV. files.log ends with `filename` and
   `missing_bytes`: how much of a file was not seen. Its hashes can then be unset.
@@ -87,7 +91,7 @@ events alongside the logs.
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
 - `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
   quic, files, pe, ocsp, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
-  postgresql, redis, ntp, ntp_control, ntp_private, modbus, known_modbus, modbus_register_change, dnp3, radius, snmp, ntlm, syslog, websocket,
+  postgresql, redis, ntp, ntp_control, ntp_private, modbus, known_modbus, modbus_register_change, dnp3, rdp, radius, snmp, ntlm, syslog, websocket,
   mqtt_connect, mqtt_publish, mqtt_subscribe, rfb and irc, and so does notice.log with
   `notice --layout zeek`. They differ from Zeek in these points:
   - `tunnel_parents` of conn is always unset.
@@ -108,6 +112,8 @@ events alongside the logs.
   - ldap and ldap_search have no LDAP over UDP. Filters can have other parentheses.
   - smb_cmd fills `tree` where Zeek leaves it empty. SMB 1 is not read.
   - postgresql has a line for each step of an extended query, and no notices of the server.
+  - rdp has the names of about 90 common keyboards, and `keyboard-NUMBER` for others. With `--key-log`
+    it has what is inside TLS, and then `result` is that of the server and not `encrypted`.
   - redis shows how many values an array has, not the values.
   - syslog has no messages without a priority.
   - snmp has the community as it is, as in Zeek. Traffic on any port counts, and there is no SNMP over TCP.

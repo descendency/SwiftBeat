@@ -207,6 +207,15 @@ extension ZeekLayout {
                 get_bulk_requests:count get_responses:count set_requests:count display_string:string
                 up_since:time
                 """),
+            ZeekSchema(
+                "rdp",
+                """
+                \(connection) cookie:string result:string security_protocol:string
+                client_channels:vector[string] keyboard_layout:string client_build:string client_name:string
+                client_dig_product_id:string desktop_width:count desktop_height:count
+                requested_color_depth:string cert_type:string cert_count:count cert_permanent:bool
+                encryption_level:string encryption_method:string
+                """),
             ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
             ZeekSchema("dnp3", "\(connection) fc_request:string fc_reply:string iin:count"),
             ZeekSchema("known_modbus", "ts:time host:addr device_type:enum"),

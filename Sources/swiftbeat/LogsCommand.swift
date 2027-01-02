@@ -18,7 +18,8 @@ struct Logs: AsyncParsableCommand {
             websocket.log and ftp_data.log.
             pe.log has the headers of Windows programs in files, and ocsp.log
             what was asked and answered about revoked certificates.
-            mqtt.log, rfb.log, irc.log, xmpp.log and irc_dcc_data.log are
+            rdp.log, rdpeudp.log, mqtt.log, rfb.log, irc.log, xmpp.log and
+            irc_dcc_data.log are
             laid out in the same way.
             netflow.log has the flows that routers reported with NetFlow or
             IPFIX, sflow.log the packets that switches sampled with sFlow,

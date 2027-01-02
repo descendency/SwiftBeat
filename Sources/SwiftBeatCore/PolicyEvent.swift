@@ -187,6 +187,12 @@ extension PolicyEvent {
             // Without credentials, a refusal only asks for them.
             guard let name = event.inspectionText(.sipUser) else { return nil }
             (user, success) = (name, !["401", "403", "407"].contains((event.response ?? "").prefix(3)))
+        case "rdp":
+            // Only with the secrets: CredSSP is inside TLS. The client goes on once it worked.
+            guard !event.details["auth"].isEmpty else { return nil }
+            let isRefused = !isOK && ["STATUS_", "ACCESS_", "authorization-", "0x"].contains { (event.response ?? "").hasPrefix($0) }
+            guard isRefused || event.inspectionText(.rdpClientName) != nil else { return nil }
+            (user, success) = (event.inspectionText(.rdpUser), !isRefused)
         case "tacacs":
             guard words.first == "authentication", let answer = event.response, ["pass", "fail"].contains(answer)
             else { return nil }

@@ -66,7 +66,7 @@ and `local_resp` are true for private and link-local addresses, except in `file_
 | `file_hash` | `is_orig`, `fuid`, `source`, `mime_type`, `total_bytes`, `missing_bytes`, `md5`, `sha1`, `sha256` |
 | `file_pe` | `is_orig` and the columns of `pe.log`. `section_names` is one text with commas. |
 | `ocsp_status` | the columns of `ocsp.log`, and `is_expired`: the answer is older than its `next_update` |
-| `smtp_request`, `imap_request`, `pop3_request`, `ftp_request`, `smb_request`, `kerberos_request`, `ldap_request`, `mysql_request`, `postgresql_request`, `redis_request`, `sip_request`, `dhcp_request`, `ntp_request`, `syslog_request`, `coap_request`, `modbus_request`, `dnp3_request`, `bgp_request`, `tacacs_request`, `radius_request`, `snmp_request`, `ntlm_request`, `websocket_request`, `ftp_data_request`, `mqtt_request`, `rfb_request`, `irc_request`, `xmpp_request`, `irc_dcc_data_request`, and with keys `ssh_auth_request`, `ssh_channel_request`, `ssh_forward_request`, `sftp_request` | `request`, `response`, `outcome`, and the columns of the log with the same name. `ldap_request` also has `entries`. |
+| `smtp_request`, `imap_request`, `pop3_request`, `ftp_request`, `smb_request`, `kerberos_request`, `ldap_request`, `mysql_request`, `postgresql_request`, `redis_request`, `sip_request`, `dhcp_request`, `ntp_request`, `syslog_request`, `coap_request`, `modbus_request`, `dnp3_request`, `rdp_request`, `rdpeudp_request`, `bgp_request`, `tacacs_request`, `radius_request`, `snmp_request`, `ntlm_request`, `websocket_request`, `ftp_data_request`, `mqtt_request`, `rfb_request`, `irc_request`, `xmpp_request`, `irc_dcc_data_request`, and with keys `ssh_auth_request`, `ssh_channel_request`, `ssh_forward_request`, `sftp_request` | `request`, `response`, `outcome`, and the columns of the log with the same name. `ldap_request` also has `entries`. |
 
 `service` of `connection_state_remove` lists every protocol of a connection, as in `smtp,ssl`. Use
 `service contains "ssl"` to find one of them.
@@ -78,4 +78,4 @@ for a name below `co.uk` it is `co.uk`.
 LDAP, SMB and Kerberos in the clear, SIP, MySQL, PostgreSQL, RADIUS, MQTT, VNC, IRC and XMPP. A login with NTLM over HTTP has
 the `protocol` `ntlm`, and counts once for its requests. It covers TACACS+ if the
 connection is not obfuscated, or with `--tacacs-secret-file`. SSH encrypts its logins, so it needs
-`--key-log`. Without the keys, count short connections instead.
+`--key-log`, and so does RDP with CredSSP. Without the keys, count short connections instead.

@@ -7,6 +7,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ## [Unreleased]
 
 ### Added
+- Remote desktops: `rdp.log` with the cookie, the protection that the server picks or why it refuses, the
+  client and the encryption, in both layouts, and `rdpeudp.log` for RDP over UDP. Connections that
+  switch to TLS or CredSSP are in `ssl.log` and `x509.log` as well, and with `--key-log` `rdp.log` has the
+  client and the user inside. The policy events are `rdp_request` and `rdpeudp_request`, and
+  `login_attempt` if the secrets show the login. Rules can name `rdp`.
 - MQTT, RFB (VNC), IRC and XMPP: mqtt.log, rfb.log, irc.log and xmpp.log, events for policies, and rules with these
   protocols. irc_dcc_data.log has the files that IRC clients send to each other.
 - `--layout zeek` writes mqtt_connect, mqtt_publish, mqtt_subscribe, rfb and irc as Zeek does.
