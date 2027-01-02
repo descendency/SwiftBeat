@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.44.0] - unreleased
+
+### Added
+- `--key-log` opens SSL 3.0 to TLS 1.1, TLS 1.2 with CBC, CCM, Triple DES and RC4, and LDAP that
+  Kerberos or NTLM seals. `--keytab` reads a Kerberos keytab file.
+- `logs` writes `sflow.log` with the packets that switches sample, and `sflow_counters.log` with the
+  counters of their interfaces.
+- `files.log` has files of SMB and SFTP that were moved in part or out of order. Its new last
+  column `missing_bytes` says how much was not seen. `file_hash` has it too.
+- Attachments of mail above 4 MiB are in `files.log`.
+- `conn.log` names a QUIC connection that continues from another port, and `details` has the first
+  connection.
+
+### Changed
+- Use SwiftFlow 0.19.x.
+- The hashes of a file are unset if a part of it was not seen. `fileinfo` in EVE then has no
+  `sha256`.
+
 ## [0.43.0] - 2027-01-01
 
 ### Added
