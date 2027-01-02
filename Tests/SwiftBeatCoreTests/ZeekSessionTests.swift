@@ -275,6 +275,67 @@ struct ZeekSessionTests {
         #expect(ZeekLayout.withNTLMFirst(["http", "ntlm"]) == ["http"] && ZeekLayout.withNTLMFirst(["dns"]) == ["dns"])
     }
 
+    @Test("MQTT has three logs, and RFB one")
+    func messages() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("mqtt", facts: ["kind=connect|protocol=MQTT|version=4|clientID=me|returnCode=5"], status: .error),
+                event("mqtt", facts: ["kind=connect|protocol=MQTT|version=4|clientID=me"], status: .unanswered),
+                event(
+                    "mqtt", facts: ["kind=connect|protocol=MQTT|version=6|clientID=|willTopic=t|returnCode=9"],
+                    buffers: [.mqttPayload: "gone"]),
+                event(
+                    "mqtt", facts: ["kind=publish|topic=a,b|qos=2|retain=T|size=200"],
+                    buffers: [.mqttPayload: String(repeating: "x", count: 200)], status: .unanswered),
+                event("mqtt", facts: ["kind=subscribe|topic=a/#|topic=b|qos=1|qos=0|granted=128"], status: .error),
+                event("mqtt", facts: ["kind=unsubscribe|topic=b"], status: .unanswered), event("mqtt", "PINGREQ"),
+                event(
+                    "rfb",
+                    facts: ["clientVersion=003.003|serverVersion=003.889|security=33|auth=F|share=T|width=8|height=9"]),
+                event("rfb", facts: ["serverVersion=003.008|security=2"], status: .unanswered),
+            ], &layout)
+        #expect(out.count == 7)
+        #expect(out[0]["connect_status"] == "Refused: not authorized" && out[0]["proto_version"] == "3.1.1")
+        #expect(out[1]["connect_status"] == "unknown-return-code-9" && out[1]["proto_version"] == "unknown-version-6")
+        #expect(out[1]["client_id"] == "(empty)" && out[1]["will_payload"] == "gone")
+        #expect(out[2]["status"] == "incomplete_qos" && out[2]["qos"] == "exactly once" && out[2]["retain"] == "T")
+        #expect(out[2]["payload"]?.count == 100 && out[2]["payload_len"] == "200" && out[2]["from_client"] == "T")
+        #expect(out[3]["topics"] == "a/#,b" && out[3]["qos_levels"] == "1,0" && out[3]["granted_qos_level"] == "128")
+        #expect(out[4]["action"] == "MQTT::UNSUBSCRIBE" && out[4]["ack"] == "F" && out[4]["qos_levels"] == nil)
+        #expect(out[5]["authentication_method"] == "RealVNC" && out[5]["server_minor_version"] == "889")
+        #expect(out[5]["desktop_name"] == "(empty)" && out[5]["share_flag"] == "T" && out[5]["auth"] == "F")
+        #expect(out[6]["width"] == nil && out[6]["client_major_version"] == nil)
+        // Bytes that are not text.
+        var row = ZeekRow(log: "rfb")
+        row.set("desktop_name", bytes: [0, 0xBF, 0x41, 0x5C])
+        #expect(try columns(row)["desktop_name"] == "\\x00\\xbfA\\x5c")
+    }
+
+    @Test("irc.log has the files of a talk, and hides the keys of channels")
+    func talk() throws {
+        var layout = ZeekLayout()
+        let offer = "command=DCC|kind=SEND|size=9|nick=ann|user=a"
+        let out = try rows(
+            [
+                event("irc", facts: ["command=NICK|value=ann"]),
+                event("irc", facts: ["command=USER|value=a|nick=ann|parameter=h|parameter=s|parameter=Ann B C"]),
+                event("irc", facts: ["command=JOIN|value=#x|nick=ann|user=a|hasKey=T"]),
+                event("irc", facts: ["command=JOIN|value=#y|nick=ann|user=a"], at: 1), event("irc", "WHOIS bob"),
+                event("irc", facts: [offer], at: 2), event("irc", facts: ["command=NICK|value=eve|nick=ann|user=a"], at: 9),
+                event(
+                    "irc-dcc-data", facts: ["size=9"], buffers: [.ircControlUID: "C1"], files: [file("F7", "IRC_DATA")],
+                    at: 3, uid: "C2"),
+                event("irc-dcc-data", files: [file("F8", "IRC_DATA")], uid: "C3"),
+            ], &layout)
+        #expect(out.map { $0["command"] } == ["NICK", "USER", "JOIN", "JOIN", "NICK", "DCC"])
+        #expect(out[0]["nick"] == nil && out[1]["nick"] == "ann" && out[1]["addl"] == "h s AnnB C ")
+        #expect(out[2]["addl"] == " with channel key: '<hidden>'" && out[3]["addl"] == "(empty)")
+        let last = try #require(out.last)
+        #expect(last["value"] == "#y" && last["ts"] == "102.000000" && last["uid"] == "C1" && last["fuid"] == "F7")
+        #expect(last["dcc_file_size"] == "9" && last["dcc_mime_type"] == "text/plain")
+    }
+
     @Test("files.log says what was saved")
     func savedFile() throws {
         var layout = ZeekLayout()

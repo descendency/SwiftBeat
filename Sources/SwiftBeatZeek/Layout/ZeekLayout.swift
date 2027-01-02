@@ -22,6 +22,7 @@ public struct ZeekLayout: Sendable {
     private var mails: [String: ZeekMail] = [:]
     private var transfers: [String: ZeekFTP] = [:]
     private var shares: [String: ZeekSMB] = [:]
+    private var chats: [String: ZeekIRC] = [:]
     private var leases = ZeekDHCP()
     var accesses: [String: ZeekRADIUS] = [:]
     var managements: [String: ZeekSNMP] = [:]
@@ -37,6 +38,7 @@ public struct ZeekLayout: Sendable {
     /// The logs that Zeek has and SwiftBeat's own layout does not.
     public static let additionalLogs = ["ldap_search", "smb_files", "smb_mapping", "smb_cmd", "ntp_control", "ntp_private"]
         + ["known_modbus", "modbus_register_change"]
+        + ["mqtt_connect", "mqtt_publish", "mqtt_subscribe"]
 
     /// The columns of a log. Those that Zeek does not have get types by name.
     public static func schema(of log: String) -> ZeekSchema? {
@@ -65,6 +67,7 @@ public struct ZeekLayout: Sendable {
         case .flow(let flow):
             depths[flow.uid] = nil
             shares[flow.uid] = nil
+            chats[flow.uid] = nil
             return rest(of: flow.uid) + [connection(flow)]
         case .transaction(let transaction, let time):
             return rows(for: transaction, time)
@@ -137,6 +140,10 @@ public struct ZeekLayout: Sendable {
         case "mysql": return [Self.mysql(transaction, time)]
         case "pgsql": return [Self.postgresql(transaction, time)]
         case "redis": return Self.redis(transaction, time).map { [$0] } ?? []
+        case "mqtt": return Self.mqtt(transaction, time)
+        case "rfb": return [Self.rfb(transaction, time)]
+        case "irc": return chats[transaction.uid ?? "", default: ZeekIRC()].rows(for: transaction, time)
+        case "irc-dcc-data": return chats[transaction.bufferText(.ircControlUID) ?? ""]?.file(transaction) ?? []
         default: return nil
         }
     }

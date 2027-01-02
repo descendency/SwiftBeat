@@ -199,6 +199,22 @@ extension PolicyEvent {
             // SMB and LDAP raise the event themselves.
             guard event.details["carrier"] == ["http"] else { return nil }
             (user, success) = (event.inspectionText(.ntlmUser), isOK)
+        case "mqtt":
+            // Another refusal says nothing about the password.
+            guard words.first == "CONNECT", event.details["flag"].contains(where: { $0 == "user" || $0 == "password" }),
+                isOK || ["Bad user name or password", "Bad User Name or Password", "Not authorized"].contains(event.response)
+            else { return nil }
+            (user, success) = (event.inspectionText(.mqttUser), isOK)
+        case "rfb":
+            guard ["VNC Authentication", "Apple Remote Desktop"].contains(event.inspectionText(.rfbSecurity)) else { return nil }
+            success = isOK
+        case "irc":
+            guard let verb = words.first, ["PASS", "OPER", "AUTHENTICATE"].contains(verb) else { return nil }
+            success = isOK
+            user = verb == "OPER" && words.count > 1 ? words[1] : event.inspectionText(.ircUser)
+        case "xmpp":
+            guard words.first == "AUTH" else { return nil }
+            success = isOK
         default:
             return nil
         }

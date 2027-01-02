@@ -78,6 +78,7 @@ public enum RuleProtocol: Equatable, Sendable {
         "ssh", "smb", "smtp", "imap", "pop3", "ftp", "ftp-data", "ldap", "krb5", "mysql", "pgsql", "redis",
         "sip", "dhcp", "ntp", "syslog", "coap", "modbus", "dnp3", "bgp", "tacacs", "websocket", "quic", "dtls",
         "radius", "snmp", "ntlm",
+        "mqtt", "rfb", "irc", "irc-dcc-data", "xmpp",
     ]
 
     /// The protocol of an analyzer's event, `nil` if no rule can name it.

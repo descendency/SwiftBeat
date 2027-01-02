@@ -75,6 +75,10 @@ events alongside the logs.
 - `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
   is an object in JSON, and a list of `name=value` in TSV. files.log ends with `filename` and
   `missing_bytes`: how much of a file was not seen. Its hashes can then be unset.
+- mqtt, rfb, irc, xmpp and irc_dcc_data have that layout too, with the client of the connection as the
+  originator. The detail `from=server` tells that the other side asked or spoke. rfb has one line for a session,
+  and the files that IRC clients send to each other are in irc_dcc_data. Passwords, the keys of channels, and
+  the text of messages are left out.
 - websocket and ftp_data have the same layout as the logs of commands. With `--key-log`, so do
   ssh_auth, ssh_channel, ssh_forward and sftp, and the other logs include what is inside
   encrypted connections. HTTP/3 requests are in http.log.
@@ -83,7 +87,8 @@ events alongside the logs.
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
 - `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
   quic, files, pe, ocsp, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
-  postgresql, redis, ntp, ntp_control, ntp_private, modbus, known_modbus, modbus_register_change, dnp3, radius, snmp, ntlm, syslog and websocket, and so does notice.log with
+  postgresql, redis, ntp, ntp_control, ntp_private, modbus, known_modbus, modbus_register_change, dnp3, radius, snmp, ntlm, syslog, websocket,
+  mqtt_connect, mqtt_publish, mqtt_subscribe, rfb and irc, and so does notice.log with
   `notice --layout zeek`. They differ from Zeek in these points:
   - `tunnel_parents` of conn is always unset.
   - `response_body_len` and the files of http count compressed bytes, which Zeek unpacks first. The
@@ -113,6 +118,11 @@ events alongside the logs.
   - known_modbus and modbus_register_change are always written. Zeek needs two policy scripts for them.
     As in Zeek, a register belongs to the address of a device, so the units behind a gateway share their registers.
     Registers of at most 10,000 devices, and 500,000 in all, are remembered.
+  - mqtt_publish says `ok` however late the acknowledgment comes; Zeek gives up after 5 seconds. In MQTT 5,
+    which Zeek does not read, the payload has no properties. mqtt_connect has the payload of a will as it is, with
+    any secret in it, and so has mqtt_publish.
+  - rfb is written at the refusal of a session, and not at the end of the connection.
+  - irc has the keys of channels as `<hidden>`. The line of a file is written when it has arrived.
   - Messages that were sent again after the answer are not in sip, dhcp and postgresql.
 - `logs --extract-dir` saves files as `PROTOCOL-fuid`. Nobody else can read them. They can be malware, so open them
   with care. `extracted_cutoff` in Zeek's layout says if a limit cut one short.

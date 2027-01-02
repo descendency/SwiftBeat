@@ -126,4 +126,17 @@ enum ZeekNames {
         25: "stmt_close", 26: "stmt_reset", 27: "set_option", 28: "stmt_fetch", 29: "daemon", 30: "binlog_dump_gtid",
         31: "reset_connection",
     ]
+
+    /// MQTT: versions, answers to a CONNECT and qualities of service.
+    static let mqttVersion = ["3": "3.1", "4": "3.1.1", "5": "5.0"]
+    static let mqttReturnCode = [
+        "0": "Connection Accepted", "1": "Refused: unacceptable protocol version", "2": "Refused: identifier rejected",
+        "3": "Refused: server unavailable", "4": "Refused: bad user name or password", "5": "Refused: not authorized",
+    ]
+    static let mqttQuality = ["0": "at most once", "1": "at least once", "2": "exactly once"]
+    /// Security types of RFB. Zeek calls all others RealVNC.
+    static let rfbSecurity = [
+        "0": "Invalid", "1": "None", "2": "VNC", "16": "Tight", "17": "Ultra", "18": "TLS", "19": "VeNCrypt",
+        "20": "GTK-VNC SASL", "21": "MD5 hash authentication", "22": "Colin Dean xvp", "30": "Apple Remote Desktop",
+    ]
 }

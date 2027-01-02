@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ## [Unreleased]
 
 ### Added
+- MQTT, RFB (VNC), IRC and XMPP: mqtt.log, rfb.log, irc.log and xmpp.log, events for policies, and rules with these
+  protocols. irc_dcc_data.log has the files that IRC clients send to each other.
+- `--layout zeek` writes mqtt_connect, mqtt_publish, mqtt_subscribe, rfb and irc as Zeek does.
+- `login_attempt` covers MQTT, VNC, IRC and XMPP.
 - `pe.log`: the headers of Windows programs in files of every protocol, with machine, compile time,
   protections, tables and sections. The policy event is `file_pe`.
 - `ocsp.log`: questions whether certificates were revoked and their answers, over HTTP or stapled to a TLS or

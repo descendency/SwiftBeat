@@ -15,6 +15,9 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
     /// The logins inside SMB, HTTP and LDAP.
     case ntlm
     case dnp3
+    case mqtt, rfb, irc, xmpp
+    /// The files that IRC clients send to each other.
+    case ircData = "irc_dcc_data"
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -30,6 +33,7 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case "krb5": self = .kerberos
         case "pgsql": self = .postgresql
         case "ftp-data": self = .ftpData
+        case "irc-dcc-data": self = .ircData
         case "ssh-auth": self = .sshAuth
         case "ssh-channel": self = .sshChannel
         case "ssh-forward": self = .sshForward
@@ -107,6 +111,19 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
                 ("user", .ntlmUser), ("domain", .ntlmDomain), ("host", .ntlmWorkstation),
                 ("target", .ntlmTargetName), ("server", .ntlmServer),
             ]
+        case .mqtt: [("client_id", .mqttClientID), ("user", .mqttUser), ("version", .mqttVersion), ("topic", .mqttTopic)]
+        case .rfb:
+            [
+                ("client_version", .rfbClientVersion), ("server_version", .rfbServerVersion),
+                ("security", .rfbSecurity), ("desktop", .rfbDesktop),
+            ]
+        case .irc:
+            [
+                ("command", .ircCommand), ("nick", .ircNick), ("user", .ircUser), ("target", .ircTarget),
+                ("arg", .ircFilename), ("data_channel", .ircDataEndpoint),
+            ]
+        case .xmpp: [("from", .xmppFrom), ("to", .xmppTo)]
+        case .ircData: [("arg", .ircFilename)]
         case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
     }
