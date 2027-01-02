@@ -15,7 +15,8 @@ struct Logs: AsyncParsableCommand {
             redis.log, sip.log, dhcp.log, ntp.log, syslog.log, coap.log,
             modbus.log, bgp.log, tacacs.log, websocket.log and ftp_data.log.
             netflow.log has the flows that routers reported with NetFlow or
-            IPFIX. Passwords are left out, but a syslog message is copied as
+            IPFIX, sflow.log the packets that switches sampled with sFlow,
+            and sflow_counters.log the counters of their interfaces. Passwords are left out, but a syslog message is copied as
             it is. With --key-log, the logs include what is inside encrypted
             connections, and ssh_auth.log, ssh_channel.log, ssh_forward.log
             and sftp.log what happened inside SSH. Every line carries
@@ -94,9 +95,11 @@ struct Logs: AsyncParsableCommand {
         let counts = try await captureTask.value
         let protocols = counts.protocols.sorted { $0.key < $1.key }
             .map { ", \($0.value) \($0.key)" }.joined()
+        let exports = [("netflow", counts.netflow), ("sflow", counts.sflow), ("sflow_counters", counts.sflowCounters)]
+            .filter { $0.1 > 0 }.map { ", \($0.1) \($0.0)" }.joined()
         var summary = "Wrote \(counts.conn) conn, \(counts.http) http, "
             + "\(counts.dns) dns, \(counts.ssl) ssl, \(counts.x509) x509, "
-            + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird\(counts.netflow > 0 ? ", \(counts.netflow) netflow" : "")\(protocols) records to \(directory)."
+            + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird\(exports)\(protocols) records to \(directory)."
         if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
         writeStandardError(summary)
     }

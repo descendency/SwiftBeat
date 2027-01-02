@@ -63,11 +63,14 @@ events alongside the logs.
   TACACS+ shows users and commands only with `--tacacs-secret-file`. A syslog message is
   copied as it is, with any password in it.
 - `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
-  is an object in JSON, and a list of `name=value` in TSV. `filename` is the last column of files.log.
+  is an object in JSON, and a list of `name=value` in TSV. files.log ends with `filename` and
+  `missing_bytes`: how much of a file was not seen. Its hashes can then be unset.
 - websocket and ftp_data have the same layout as the logs of commands. With `--key-log`, so do
   ssh_auth, ssh_channel, ssh_forward and sftp, and the other logs include what is inside
   encrypted connections. HTTP/3 requests are in http.log.
-- netflow.log has the flows that routers report with NetFlow or IPFIX. Zeek has no such log.
+- netflow.log has the flows that routers report with NetFlow or IPFIX. sflow.log has the same columns
+  for each packet that a switch sampled with sFlow: `sampling` is the rate, `orig_ip_bytes` the length of the
+  packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.

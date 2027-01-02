@@ -4,7 +4,8 @@ import SwiftFlowCore
 /// One rendered Zeek log line and the log it belongs to.
 public struct ZeekLine: Sendable, Equatable {
     /// The log name: `"conn"`, `"http"`, `"dns"`, `"ssl"`, `"x509"`,
-    /// `"ssh"`, `"files"`, `"weird"`, `"netflow"`, or the name of a ``ProtocolLog``.
+    /// `"ssh"`, `"files"`, `"weird"`, `"netflow"`, `"sflow"`,
+    /// `"sflow_counters"`, or the name of a ``ProtocolLog``.
     public let log: String
     public let line: String
 
@@ -39,7 +40,9 @@ public struct ZeekEventRenderer: Sendable {
         case "quic": QUICLogRecord.logHeader
         case "files": FilesLogRecord.logHeader
         case "weird": WeirdLogRecord.logHeader
-        case "netflow": NetFlowLogRecord.logHeader
+        // A sampled packet has the columns of a flow.
+        case "netflow", "sflow": NetFlowLogRecord.logHeader
+        case "sflow_counters": SFlowCountersLogRecord.logHeader
         default: ProtocolLog(rawValue: log)?.header
         }
     }
@@ -101,7 +104,11 @@ public struct ZeekEventRenderer: Sendable {
             return [ZeekLine(log: "weird", line: try encode(WeirdLogRecord(weird: weird)))]
 
         case .exportedFlow(let flow, let time):
-            return [ZeekLine(log: "netflow", line: try encode(NetFlowLogRecord(flow: flow, time: time)))]
+            let log = flow.format == "sflow" ? "sflow" : "netflow"
+            return [ZeekLine(log: log, line: try encode(NetFlowLogRecord(flow: flow, time: time)))]
+
+        case .exportedCounters(let counters, let time):
+            return [ZeekLine(log: "sflow_counters", line: try encode(SFlowCountersLogRecord(counters: counters, time: time)))]
         }
     }
 }
@@ -118,3 +125,4 @@ extension X509LogRecord: ZeekRecord {}
 extension FilesLogRecord: ZeekRecord {}
 extension WeirdLogRecord: ZeekRecord {}
 extension NetFlowLogRecord: ZeekRecord {}
+extension SFlowCountersLogRecord: ZeekRecord {}

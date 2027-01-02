@@ -74,4 +74,17 @@ struct SecretsTests {
         let start = try #require(first["start"] as? Double)
         #expect(abs(start - 1_700_000_000.004) < 0.0001)
     }
+
+    @Test("The packets and counters of a switch reach their logs")
+    func sampledPackets() async throws {
+        let logs = try await logs("export-sflow.pcap")
+        #expect(logs["conn.log"]?.first?["service"] as? String == "sflow" && logs["netflow.log"] == nil)
+        let packet = try #require(logs["sflow.log"]?.first)
+        #expect(packet["sampling"] as? Int == 20 && packet["orig_pkts"] as? Int == 1 && packet["start"] == nil)
+        #expect((packet["details"] as? [String: [String]])?["bgpDestinationAsNumber"] == ["65002"])
+        let counters = try #require(logs["sflow_counters.log"])
+        let port = try #require(counters.first { $0["name"] as? String == "eth0" })
+        #expect(port["source_type"] as? String == "interface" && port["state"] as? String == "up")
+        #expect(port["in_bytes"] as? Int ?? 0 > 0 && port["speed"] as? Int == 1_000_000_000)
+    }
 }

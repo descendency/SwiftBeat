@@ -232,7 +232,8 @@ public struct EveRecord: Encodable, Sendable {
             try file.encodeIfPresent(mimeType, forKey: .mimeType)
             try file.encode(size, forKey: .size)
             if !md5.isEmpty { try file.encode(md5, forKey: .md5) }
-            try file.encode(sha256, forKey: .sha256)
+            // Without all of a file there is no hash.
+            if !sha256.isEmpty { try file.encode(sha256, forKey: .sha256) }
         }
     }
 
@@ -543,7 +544,7 @@ public struct EveEventRenderer: Sendable {
     /// no EVE mapping.
     public func records(for event: FlowEvent) -> [EveRecord] {
         switch event {
-        case .packet, .weird, .activeFlows, .stream, .exportedFlow:
+        case .packet, .weird, .activeFlows, .stream, .exportedFlow, .exportedCounters:
             // Suricata emits `flow` records at flow end; packets, live-flow
             // snapshots, raw stream deliveries, weirds and the flows of other
             // exporters have no EVE type.

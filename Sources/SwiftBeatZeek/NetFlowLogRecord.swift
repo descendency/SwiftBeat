@@ -2,7 +2,8 @@ import Foundation
 import SwiftFlowCore
 
 /// One `netflow.log` line: a flow that a router or probe reported with NetFlow
-/// or IPFIX. Zeek has no such log.
+/// or IPFIX. In `sflow.log` it is one packet that a switch sampled with sFlow.
+/// Zeek has no such logs.
 public struct NetFlowLogRecord: Codable, Sendable, Equatable {
     /// When the record arrived.
     public var ts: Double

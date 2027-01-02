@@ -20,7 +20,7 @@ extension NetworkEvent {
         case .file:
             // The file already rides on its transaction (`.file`).
             return nil
-        case .activeFlows, .stream, .exportedFlow:
+        case .activeFlows, .stream, .exportedFlow, .exportedCounters:
             // Periodic active-flow snapshots, raw reassembled-stream bytes
             // and the flows of other exporters aren't part of SwiftBeat's connection-correlated bus;
             // the `flows`/`tcp` commands consume those events directly.
