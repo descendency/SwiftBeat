@@ -6,6 +6,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- `logs` writes `telnet.log`, `rlogin.log` and `rsh.log` with the logins of remote shells, and `portmapper.log`,
+  `mount.log`, `nfs.log` and `rpc.log` with the calls of ONC RPC over TCP and UDP. Each has a policy
+  event, and rules can name these protocols.
+- `login_attempt` covers Telnet, rlogin and rsh.
+
 ## [0.46.0] - 2027-01-02
 
 ### Added

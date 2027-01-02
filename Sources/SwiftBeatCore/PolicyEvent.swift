@@ -190,6 +190,14 @@ extension PolicyEvent {
             guard words.first == "authentication", let answer = event.response, ["pass", "fail"].contains(answer)
             else { return nil }
             (user, success) = (event.inspectionText(.tacacsUser), isOK)
+        case "telnet", "rlogin":
+            guard words.first == "LOGIN" else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
+        case "rsh":
+            // Other errors are about the command or the connection.
+            let answer = (event.response ?? "").lowercased()
+            guard isOK || ["denied", "incorrect"].contains(where: answer.contains) else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
         default:
             return nil
         }

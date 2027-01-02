@@ -62,6 +62,14 @@ events alongside the logs.
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
   TACACS+ shows users and commands only with `--tacacs-secret-file`. A syslog message is
   copied as it is, with any password in it.
+- telnet, rlogin and rsh have the same layout, with one line for each login. `request` is `LOGIN` with the name, and
+  `response` is `accepted` or `refused`. Telnet has no answer for that, so common texts of servers decide: a
+  shell prompt, "Last login" or a new question. A connection without a login is one `SESSION`. The
+  `request` of rsh is the command. What is typed after a login is not read.
+- portmapper, mount, nfs and rpc have the same layout, with one line for each call of ONC RPC over TCP or UDP, on any port.
+  `user` and `host` are what the client says about itself. `path` is a name as in the call. For calls that
+  have only a handle of a file, it is the name under which the same connection found the file before.
+  NFS 4 has one line for each list of operations. rpc.log has the other programs, without their arguments.
 - `details` is the last column of conn, http, dns, ssl, ssh, quic and the logs of commands. It
   is an object in JSON, and a list of `name=value` in TSV. files.log ends with `filename` and
   `missing_bytes`: how much of a file was not seen. Its hashes can then be unset.

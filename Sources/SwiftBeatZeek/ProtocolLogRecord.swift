@@ -11,6 +11,9 @@ import SwiftFlowCore
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
     case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
+    case telnet, rlogin, rsh
+    /// ONC RPC, with `rpc` for the programs without a log of their own.
+    case portmapper, mount, nfs, rpc
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -86,6 +89,11 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
                 ("user", .tacacsUser), ("port", .tacacsPort), ("remote_addr", .tacacsRemoteAddress),
                 ("command", .tacacsCommand), ("message", .tacacsMessage),
             ]
+        case .telnet: [("user", .loginUser), ("terminal", .loginTerminal)]
+        case .rlogin: [("user", .loginUser), ("client_user", .loginClientUser), ("terminal", .loginTerminal)]
+        case .rsh: [("user", .loginUser), ("client_user", .loginClientUser), ("command", .loginCommand)]
+        case .portmapper, .rpc: [("version", .rpcVersion), ("program", .rpcProgram), ("user", .rpcUser), ("host", .rpcHost)]
+        case .mount, .nfs: [("version", .rpcVersion), ("path", .rpcPath), ("user", .rpcUser), ("host", .rpcHost)]
         case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
     }
