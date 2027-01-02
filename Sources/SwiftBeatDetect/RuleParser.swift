@@ -46,6 +46,7 @@ public enum RuleParser {
     public static let interpretedKeywords: Set<String> = [
         "sid", "rev", "msg", "classtype", "priority", "reference", "metadata",
         "content", "nocase", "depth", "offset", "distance", "within",
+        "startswith", "endswith", "bsize",
         "fast_pattern", "flow", "uricontent",
         "threshold", "detection_filter",
         "itype", "icode",
@@ -301,6 +302,17 @@ private struct OptionBuilder {
         case "offset": if let n = value.flatMap({ Int($0) }) { modifyLastContent { $0.offset = n } }
         case "distance": if let n = value.flatMap({ Int($0) }) { modifyLastContent { $0.distance = n } }
         case "within": if let n = value.flatMap({ Int($0) }) { modifyLastContent { $0.within = n } }
+        // As in Suricata, `startswith` excludes the other ways to say where.
+        case "startswith", "endswith":
+            guard let content = lastContent, value == nil,
+                keyword == "endswith" || !content.hasPosition
+            else {
+                matchers.append(.unsupported(keyword: keyword, value: value))
+                break
+            }
+            modifyLastContent {
+                if keyword == "startswith" { $0.startsWith = true } else { $0.endsWith = true }
+            }
         case "fast_pattern": modifyLastContent { $0.fastPattern = true }
 
         case "flow":
@@ -335,6 +347,10 @@ private struct OptionBuilder {
             let numeric = value.map { $0.split(separator: ",").first.map(String.init) ?? $0 }
             let test = numeric.flatMap(NumericTest.init)
             append(test.map { Matcher.bufferLength(.httpUri, $0) }, else: keyword, value)
+        case "bsize":
+            // The size of a buffer. The payload of a packet has `dsize`.
+            let test = currentBuffer == .payload ? nil : value.flatMap(NumericTest.init)
+            append(test.map { Matcher.bufferLength(currentBuffer, $0) }, else: keyword, value)
         case "pcre":
             let pattern = value.flatMap { PCREPattern.parse($0, currentBuffer: currentBuffer) }
             append(pattern.map(Matcher.pcre), else: keyword, value)
@@ -385,6 +401,11 @@ private struct OptionBuilder {
         let bytes = try ContentDecoder.decode(inner)
         matchers.append(.content(ContentMatch(buffer: buffer, pattern: bytes, negated: negated)))
         lastContentIndex = matchers.count - 1
+    }
+
+    private var lastContent: ContentMatch? {
+        guard let index = lastContentIndex, case let .content(match) = matchers[index] else { return nil }
+        return match
     }
 
     private mutating func modifyLastContent(_ transform: (inout ContentMatch) -> Void) {

@@ -53,15 +53,20 @@ enum ContentEvaluator {
     ) -> Bool {
         guard index < contents.count else { return true }
         let content = contents[index]
-        let lower: Int
+        var lower: Int
         let upper: Int
-        if content.distance != nil || content.within != nil {
+        if content.startsWith {
+            (lower, upper) = (0, content.pattern.count)
+        } else if content.distance != nil || content.within != nil {
             lower = previousEnd + (content.distance ?? 0)
             upper = content.within.map { lower + $0 } ?? buffer.count
         } else {
             lower = content.offset ?? 0
             upper = content.depth.map { lower + $0 } ?? buffer.count
         }
+
+        // Only one place is left for what has to be at the end.
+        if content.endsWith { lower = max(lower, buffer.count - content.pattern.count) }
 
         if content.negated {
             let found = firstIndex(

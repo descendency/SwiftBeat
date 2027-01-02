@@ -157,4 +157,59 @@ struct PayloadKeywordTests {
         #expect(e.stats.deferredForKeyword == 1)
         #expect(e.stats.transactionRules == 0)
     }
+
+    // MARK: bsize, startswith, endswith
+
+    private func count(_ options: String, uri: String) -> Int {
+        let e = engine("alert http any any -> any any (msg:\"m\"; \(options) sid:1;)")
+        #expect(e.stats.inactiveRules == 0)
+        return e.inspect(httpTx(uri: uri), at: Date()).count
+    }
+
+    @Test("bsize tests the size of the current buffer", arguments: [
+        ("bsize:4;", 1), ("bsize:5;", 0), ("bsize:>3;", 1), ("bsize:<4;", 0), ("bsize:3<>5;", 1), ("bsize:4<>9;", 0),
+    ])
+    func bsize(test: String, expected: Int) {
+        #expect(count("http.uri; content:\"/a\"; \(test)", uri: "/abc") == expected)
+        #expect(count("http.uri; \(test)", uri: "/abc") == expected)
+    }
+
+    @Test("bsize needs a buffer that is there")
+    func bsizeWithoutBuffer() {
+        #expect(count("http.host; bsize:<100;", uri: "/abc") == 0)
+        #expect(engine("alert tcp any any -> any any (bsize:4; sid:1;)").stats.deferredForKeyword == 1)
+        #expect(engine("alert http any any -> any any (http.uri; bsize:four; sid:1;)").stats.deferredForKeyword == 1)
+    }
+
+    @Test("startswith and endswith", arguments: [
+        ("content:\"/a\"; startswith;", "/a/b", 1), ("content:\"/b\"; startswith;", "/a/b", 0),
+        ("content:\"/B\"; nocase; endswith;", "/a/b", 1), ("content:\"/a\"; endswith;", "/a/b", 0),
+        // The first of two occurrences is not at the end.
+        ("content:\"/a\"; endswith;", "/a/a", 1),
+        ("content:\"/a\"; startswith; endswith;", "/a", 1), ("content:\"/a\"; startswith; endswith;", "/a/a", 0),
+        ("content:!\"/b\"; startswith;", "/a/b", 1), ("content:!\"/b\"; endswith;", "/a/b", 0),
+        ("content:!\"/long/name\"; endswith;", "/a", 1), ("content:\"/long/name\"; endswith;", "/a", 0),
+        ("content:\"/a\"; content:\"b\"; distance:1; endswith;", "/a/b", 1),
+        ("content:\"/a\"; content:\"b\"; within:1; endswith;", "/a/b", 0),
+    ])
+    func anchors(options: String, uri: String, expected: Int) {
+        #expect(count("http.uri; \(options)", uri: uri) == expected)
+    }
+
+    @Test("startswith excludes other positions, and both need content")
+    func anchorsThatDoNotFit() {
+        for options in ["content:\"a\"; depth:3; startswith;", "startswith;", "endswith;"] {
+            #expect(engine("alert tcp any any -> any any (\(options) sid:1;)").stats.deferredForKeyword == 1)
+        }
+    }
+
+    @Test("startswith and endswith on packets")
+    func anchorsOnPackets() {
+        let first = engine(#"alert tcp any any -> any any (content:"ab"; startswith; sid:1;)"#)
+        #expect(first.inspect(packet(payload: "abc")).count == 1 && first.inspect(packet(payload: "cab")).isEmpty)
+        let last = engine(#"alert tcp any any -> any any (content:"ab"; endswith; sid:1;)"#)
+        #expect(last.inspect(packet(payload: "cab")).count == 1 && last.inspect(packet(payload: "abc")).isEmpty)
+        // Where a stream ends is not known, so only packets count.
+        #expect(first.stats.streamRules == 1 && last.stats.streamRules == 0)
+    }
 }

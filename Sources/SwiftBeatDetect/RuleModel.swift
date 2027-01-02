@@ -205,6 +205,13 @@ public struct ContentMatch: Equatable, Sendable {
     public var distance: Int?
     public var within: Int?
     public var fastPattern: Bool
+    /// `startswith`: the content is at the start of the buffer.
+    public var startsWith = false
+    /// `endswith`: nothing follows the content in the buffer.
+    public var endsWith = false
+
+    /// Whether an option says where to look.
+    var hasPosition: Bool { depth != nil || offset != nil || distance != nil || within != nil }
 
     public init(
         buffer: BufferKind,
@@ -758,6 +765,7 @@ public struct Rule: Equatable, Sendable {
             switch matcher {
             // These describe the whole payload of a packet.
             case .bufferLength, .dataset, .datarep: true
+            case .content(let content): content.endsWith
             default: false
             }
         }
@@ -801,7 +809,7 @@ public struct Rule: Equatable, Sendable {
     /// True when a position counts from the start of the payload.
     var isAnchoredToStart: Bool {
         if let first = contentMatches.first, first.distance != nil || first.within != nil { return true }
-        return contentMatches.contains { $0.offset != nil || $0.depth != nil }
+        return contentMatches.contains { $0.offset != nil || $0.depth != nil || $0.startsWith }
             || pcrePatterns.contains { $0.source.contains("^") || $0.source.contains("\\A") }
     }
 
