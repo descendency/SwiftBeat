@@ -8,17 +8,24 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 - `logs --layout zeek` writes the logs as Zeek 9 does, with its columns, types, values and file
-  headers, so that `zeek-cut` and other tools for Zeek's logs read them. `conn`, `http`, `dns`,
-  `ssl`, `x509`, `ssh`, `quic`, `files` and `weird` have Zeek's columns so far. The others keep their columns, with
-  Zeek's file headers. `--local-net` names the networks for `local_orig`, `local_resp` and
+  headers, so that `zeek-cut` and other tools for Zeek's logs read them. These logs have Zeek's columns: `conn`, `http`,
+  `dns`, `ssl`, `x509`, `ssh`, `quic`, `files`, `weird`, `smtp`, `ftp`, `dhcp`, `sip`, `kerberos`, `ldap`, `mysql`, `postgresql`,
+  `redis`, `ntp`, `modbus`, `syslog` and `websocket`. Six more exist only in this layout: `ldap_search`, `smb_files`,
+  `smb_mapping`, `smb_cmd`, `ntp_control` and `ntp_private`. Logs that Zeek does not have keep their
+  columns, with Zeek's file headers. `--local-net` names the networks for `local_orig`, `local_resp` and
   `direction`. `Docs/Reporting.md` lists what differs from Zeek.
 - `notice --layout zeek` and `ids --notice-layout zeek` write notices with the columns of Zeek's
   `notice.log`. `--suppress-for` keeps a notice from being repeated for some seconds: an hour with
   Zeek's layout, as in Zeek, and otherwise never.
+- `logs --extract-dir` saves files to a folder, up to 100 MB each (`--extract-limit`) and 10 GB in
+  all (`--extract-total`). It works with both layouts.
 - SHA-1 hashes of files: in `files.log` with Zeek's layout, in `fileinfo` of EVE, as `sha1` of the
   policy event `file_hash`, and for matches with indicators.
 
 ### Changed
+- Uses SwiftFlow 0.21.
+- `files.log` and `file_hash` have bodies of HTTP and transfers of FTP that were cut off or have
+  gaps, with `missing_bytes` and without hashes.
 - An established TCP connection stays open for 5 silent minutes, as in Zeek, not one. With
   `--timeout`, for five times as long as that says.
 - **Breaking:** `conn_state` can be `S2`, `S3`, `SHR` and `RSTRH` too, with Zeek's meaning. `history`
@@ -26,6 +33,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 - `conn.log` counts the acknowledgment of the last FIN. Most closed connections had one packet too few.
+- Requests after a gap in the capture are in the logs, if the receiver acknowledged the missing bytes.
+  They were often lost.
+- `dhcp.log` has the request that follows a refusal.
+- `redis.log` hides a quoted password with spaces completely. Its second word was shown.
 
 ## [0.45.0] - 2027-01-02
 

@@ -121,7 +121,8 @@ struct ZeekLayoutTests {
             let time = CaptureTime(wallClock: Date(timeIntervalSince1970: seconds), offset: .zero)
             return layout.rows(for: .transaction(event, time))?.map(\.log)
         }
-        #expect(logs(at: 0) == ["ssl", "x509"] && logs(at: 80_000) == ["ssl"] && logs(at: 90_000) == ["ssl", "x509"])
+        #expect(logs(at: 0) == ["ssl", "files", "x509"] && logs(at: 80_000) == ["ssl", "files"]
+                && logs(at: 90_000) == ["ssl", "files", "x509"])
     }
 
     @Test("files have the lines that zeek-cut reads")

@@ -15,6 +15,19 @@ public struct NoticeLogRecord: Codable, Sendable, Equatable {
     public var connection: Connection? = nil
     /// What the notice is about in short, as Zeek's `sub`. Only Zeek's layout writes it.
     public var subject: String? = nil
+    /// The file that it is about, which only Zeek's layout writes.
+    public var file: File? = nil
+
+    public struct File: Sendable, Equatable {
+        public var fuid: String
+        public var mimeType: String?
+        /// Where it comes from, such as the host and the path.
+        public var description: String?
+
+        public init(fuid: String, mimeType: String?, description: String?) {
+            (self.fuid, self.mimeType, self.description) = (fuid, mimeType, description)
+        }
+    }
 
     public struct Connection: Sendable, Equatable {
         public var originatorAddress: String

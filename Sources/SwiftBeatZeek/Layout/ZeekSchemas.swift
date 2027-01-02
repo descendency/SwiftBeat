@@ -8,6 +8,11 @@ extension ZeekLayout {
         ts:time uid:string id.orig_h:addr id.orig_p:port id.resp_h:addr id.resp_p:port
         """
 
+    private static let smbFile = """
+        fuid:string action:enum path:string name:string size:count prev_name:string times.modified:time
+        times.accessed:time times.created:time times.changed:time
+        """
+
     /// The logs that have Zeek's columns.
     static let schemas: [String: ZeekSchema] = Dictionary(
         uniqueKeysWithValues: [
@@ -86,6 +91,107 @@ extension ZeekLayout {
                 """
                 \(connection) version:string client_initial_dcid:string client_scid:string
                 server_scid:string server_name:string client_protocol:string history:string
+                """),
+            ZeekSchema(
+                "smtp",
+                """
+                \(connection) trans_depth:count helo:string mailfrom:string rcptto:set[string] date:string
+                from:string to:set[string] cc:set[string] reply_to:string msg_id:string in_reply_to:string
+                subject:string x_originating_ip:addr first_received:string second_received:string
+                last_reply:string path:vector[addr] user_agent:string tls:bool fuids:vector[string]
+                """),
+            ZeekSchema(
+                "ftp",
+                """
+                \(connection) user:string password:string command:string arg:string mime_type:string
+                file_size:count reply_code:count reply_msg:string data_channel.passive:bool
+                data_channel.orig_h:addr data_channel.resp_h:addr data_channel.resp_p:port fuid:string
+                """),
+            ZeekSchema(
+                "dhcp",
+                """
+                ts:time uids:set[string] client_addr:addr server_addr:addr mac:string host_name:string
+                client_fqdn:string domain:string requested_addr:addr assigned_addr:addr lease_time:interval
+                client_message:string server_message:string msg_types:vector[string] duration:interval
+                """),
+            ZeekSchema(
+                "sip",
+                """
+                \(connection) trans_depth:count method:string uri:string date:string request_from:string
+                request_to:string response_from:string response_to:string reply_to:string call_id:string
+                seq:string subject:string request_path:vector[string] response_path:vector[string]
+                user_agent:string status_code:count status_msg:string warning:string request_body_len:count
+                response_body_len:count content_type:string
+                """),
+            ZeekSchema(
+                "kerberos",
+                """
+                \(connection) request_type:string client:string service:string success:bool error_msg:string
+                from:time till:time cipher:string forwardable:bool renewable:bool client_cert_subject:string
+                client_cert_fuid:string server_cert_subject:string server_cert_fuid:string
+                """),
+            ZeekSchema(
+                "ldap",
+                """
+                \(connection) message_id:int version:int opcode:string result:string
+                diagnostic_message:string object:string argument:string
+                """),
+            ZeekSchema(
+                "ldap_search",
+                """
+                \(connection) message_id:int scope:string deref_aliases:string base_object:string
+                result_count:count result:string diagnostic_message:string filter:string
+                attributes:vector[string]
+                """),
+            ZeekSchema("mysql", "\(connection) cmd:string arg:string success:bool rows:count response:string"),
+            ZeekSchema(
+                "postgresql",
+                """
+                \(connection) user:string database:string application_name:string frontend:string
+                frontend_arg:string backend:string backend_arg:string success:bool rows:count
+                """),
+            ZeekSchema(
+                "redis",
+                "\(connection) cmd.name:string cmd.key:string cmd.value:string success:bool reply.value:string"),
+            ZeekSchema(
+                "ntp",
+                """
+                \(connection) version:count mode:count stratum:count poll:interval precision:interval
+                root_delay:interval root_disp:interval ref_id:string ref_time:time org_time:time rec_time:time
+                xmt_time:time num_exts:count
+                """),
+            ZeekSchema(
+                "ntp_control",
+                """
+                \(connection) version:count mode:count op_code:count sequence:count status:count
+                association_id:count resp_bit:bool err_bit:bool more_bit:bool data:string key_id:count
+                crypto_checksum:string
+                """),
+            ZeekSchema(
+                "ntp_private",
+                """
+                \(connection) version:count mode:count req_code:count sequence:count implementation:count
+                auth_bit:bool err:count data:string
+                """),
+            ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
+            ZeekSchema("syslog", "\(connection) proto:enum facility:string severity:string message:string"),
+            ZeekSchema(
+                "websocket",
+                """
+                \(connection) host:string uri:string user_agent:string subprotocol:string
+                client_protocols:vector[string] server_extensions:vector[string]
+                client_extensions:vector[string]
+                """),
+            ZeekSchema("smb_files", "\(connection) \(smbFile)"),
+            ZeekSchema(
+                "smb_mapping",
+                "\(connection) path:string service:string native_file_system:string share_type:string"),
+            ZeekSchema(
+                "smb_cmd",
+                """
+                \(connection) command:string sub_command:string argument:string status:string rtt:interval
+                version:string username:string tree:string tree_service:string
+                \("\(connection) \(smbFile)".split(whereSeparator: \.isWhitespace).map { "referenced_file.\($0)" }.joined(separator: " "))
                 """),
         ].map { ($0.log, $0) })
 }

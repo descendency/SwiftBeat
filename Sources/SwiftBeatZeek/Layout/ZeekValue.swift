@@ -2,7 +2,7 @@ import Foundation
 
 /// A value in a log with Zeek's layout. Zeek leaves out what is not known
 /// rather than writing zero, so columns without a value have none of these.
-public enum ZeekValue: Sendable, Equatable {
+public enum ZeekValue: Sendable, Hashable {
     case text(String)
     case count(Int)
     /// A time or an interval, in seconds.
@@ -79,7 +79,7 @@ public struct ZeekSchema: Sendable {
 }
 
 /// One record of a log with Zeek's layout.
-public struct ZeekRow: Sendable, Equatable, Encodable {
+public struct ZeekRow: Sendable, Hashable, Encodable {
     public let log: String
     public private(set) var values: [String: ZeekValue] = [:]
 

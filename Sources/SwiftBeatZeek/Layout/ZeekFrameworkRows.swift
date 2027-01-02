@@ -7,13 +7,14 @@ extension ZeekLayout {
         let file = event.file
         var row = ZeekRow(log: "files")
         row.setConnection(
-            ts: event.time.wallClock.timeIntervalSince1970, uid: event.uid, originator: event.client,
+            ts: file.start.map(event.time.unixTime(at:)) ?? event.time.wallClock.timeIntervalSince1970, uid: event.uid, originator: event.client,
             responder: event.server)
         row.set("fuid", file.fuid)
         row.set("source", Self.source(of: file))
         row.set("depth", 0)
         let hashes = [("MD5", file.md5), ("SHA1", file.sha1), ("SHA256", file.sha256)]
-        row["analyzers"] = .list(hashes.filter { !$0.1.isEmpty }.map(\.0))
+        row["analyzers"] = .list((file.saved == nil ? [] : ["EXTRACT"]) + hashes.filter { !$0.1.isEmpty }.map(\.0))
+        row.set("duration", seconds: file.duration.map(seconds))
         row.set("mime_type", file.mimeType)
         row.set("filename", file.name)
         // Whether the host that sent the file is local.
@@ -21,11 +22,39 @@ extension ZeekLayout {
         row.set("is_orig", file.fromClient)
         let missing = file.missingBytes ?? 0
         row.set("seen_bytes", file.totalBytes - missing)
-        row.set("total_bytes", file.totalBytes)
+        // 0 means that something is missing, but not how much.
+        row.set("total_bytes", file.missingBytes == 0 ? nil : file.totalBytes)
         row.set("missing_bytes", missing)
         row.set("overflow_bytes", 0)
         row.set("timedout", false)
         for (name, hash) in hashes where !hash.isEmpty { row.set(name.lowercased(), hash) }
+        if let saved = file.saved {
+            row.set("extracted", saved.name)
+            row.set("extracted_cutoff", saved.isCutOff)
+            row.set("extracted_size", saved.bytes)
+        }
+        return row
+    }
+
+    /// A certificate that a server sent. Zeek counts those as files too.
+    func file(_ certificate: CertificateInfo, isHost: Bool, of transaction: Transaction, _ time: CaptureTime) -> ZeekRow {
+        var row = Self.start("files", transaction, time)
+        row.set("ts", seconds: time.wallClock.timeIntervalSince1970)
+        row.set("fuid", FileUID.generate())
+        row.set("source", "SSL")
+        row.set("depth", 0)
+        row["analyzers"] = .list(["MD5", "SHA1", "SHA256", "X509"])
+        row.set("mime_type", isHost ? "application/x-x509-user-cert" : "application/x-x509-ca-cert")
+        row.set("duration", seconds: 0)
+        row.set("local_orig", local.contains(transaction.server.address))
+        row.set("is_orig", false)
+        row.set("seen_bytes", certificate.extras?.byteCount ?? 0)
+        row.set("missing_bytes", 0)
+        row.set("overflow_bytes", 0)
+        row.set("timedout", false)
+        row.set("md5", certificate.extras?.md5)
+        row.set("sha1", certificate.sha1)
+        row.set("sha256", certificate.sha256)
         return row
     }
 
@@ -74,6 +103,9 @@ extension NoticeLogRecord {
             row.set("proto", connection.transport)
             row.set("p", Int(connection.responderPort))
         }
+        row.set("fuid", file?.fuid)
+        row.set("file_mime_type", file?.mimeType)
+        row.set("file_desc", file?.description)
         row.set("note", note)
         row.set("msg", message)
         row.set("sub", subject)

@@ -146,9 +146,13 @@ extension IntelStore {
                 }
             }
             for file in tx.files {
-                add(match(file.sha256, kind: .fileHash))
-                add(match(file.sha1, kind: .fileHash))
-                add(match(file.md5, kind: .fileHash))
+                let known = out.count
+                for hash in [file.sha256, file.sha1, file.md5] where !hash.isEmpty { add(match(hash, kind: .fileHash)) }
+                let place = [tx.inspectionText(.httpHost), tx.inspectionText(.httpUri)].compactMap { $0 }.joined()
+                for index in known..<out.count {
+                    out[index].file = .init(
+                        fuid: file.fuid, mimeType: file.mimeType, description: place.isEmpty ? file.name : place)
+                }
             }
             return out
         }

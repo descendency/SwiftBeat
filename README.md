@@ -90,6 +90,8 @@ sudo swift run swiftbeat monitor -i en0 \\
 swift run swiftbeat logs -r capture.pcap --log-dir logs
 # The same with the columns and file headers of Zeek, for zeek-cut and similar tools.
 swift run swiftbeat logs -r capture.pcap --log-dir logs --layout zeek
+# Save the files of HTTP, FTP, SMB, SFTP and mail too, up to 100 MB each.
+swift run swiftbeat logs -r capture.pcap --log-dir logs --extract-dir files
 
 # Include what is inside encrypted connections, with the keys of the
 # session (SSLKEYLOGFILE, and lines for SSH, SMB and LDAP). --keytab takes
@@ -171,7 +173,7 @@ The package splits into a thin CLI and a testable engine:
 
 ### Track C — Zeek depth
 - [x] **Phase 29** — `weird.log` (bad checksums, decode failures, reassembly gaps) + `notice.log` from `ids`.
-- [x] **Phase 30** — Files framework: `files.log`, MIME sniff, SHA-256/MD5, `fileinfo` EVE, `file_hash` policy (uploads + on-disk extraction deferred).
+- [x] **Phase 30** — Files framework: `files.log`, MIME sniff, SHA-256/MD5, `fileinfo` EVE, `file_hash` policy (saved to disk with `logs --extract-dir`).
 - [x] **Phase 31** — Dynamic protocol detection + SSH analyzer (`ssh.log`, HASSH).
 - [x] **Phase 32** — Intel framework + Community ID.
 - [x] **Phase 33** — Linux build/test (CI) + live policy-table expiry (AF_PACKET fanout deferred — untestable from the macOS host).

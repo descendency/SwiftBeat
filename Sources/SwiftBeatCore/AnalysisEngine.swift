@@ -8,6 +8,9 @@ public typealias UnreadFrames = SwiftFlowCore.UnreadFrames
 /// What opens encrypted connections, from a file of keys.
 public typealias SessionSecrets = SwiftFlowCore.SessionSecrets
 
+/// Saves the files of connections in a directory.
+public typealias FileStore = SwiftFlowCore.FileStore
+
 /// The unified analysis loop for the detection/logging/policy commands
 /// (`ids`, `logs`, `notice`).
 ///
@@ -24,10 +27,16 @@ public struct AnalysisEngine: Sendable {
 
     private let weirdDetection: Bool
     private let secrets: SessionSecrets
+    private let files: FileStore?
 
-    /// - Parameter secrets: what opens encrypted connections. Without them,
-    ///   the logs say only what the handshakes tell.
-    public init(weirdDetection: Bool = false, secrets: SessionSecrets = SessionSecrets()) {
+    /// - Parameters:
+    ///   - secrets: what opens encrypted connections. Without them, the logs
+    ///     say only what the handshakes tell.
+    ///   - files: where to save the files of connections. `nil` saves none.
+    public init(
+        weirdDetection: Bool = false, secrets: SessionSecrets = SessionSecrets(), files: FileStore? = nil
+    ) {
+        self.files = files
         self.weirdDetection = weirdDetection
         self.secrets = secrets
     }
@@ -41,10 +50,10 @@ public struct AnalysisEngine: Sendable {
         streamHandler: (@Sendable (TCPStreamEvent, Date) -> Void)? = nil
     ) async throws -> Summary where Source.Element == CapturedPacket {
         let engine = SwiftFlowCore.FlowEngine(
-            analyzers: standardAnalyzers(secrets: secrets),
+            analyzers: standardAnalyzers(secrets: secrets, files: files),
             configuration: .init(
                 quic: .init(keyLog: secrets.tls), packetEvents: bus != nil, weirdDetection: weirdDetection,
-                streamEvents: streamHandler != nil)
+                streamEvents: streamHandler != nil, minorTransactions: logs?.wantsMinorTransactions ?? false)
         )
 
         // Count adapted packet events (SwiftFlow emits one per IP packet),
@@ -57,6 +66,7 @@ public struct AnalysisEngine: Sendable {
                 return
             }
             logs?.handle(flowEvent)
+            if case .transaction(let transaction, _) = flowEvent, transaction.isMinor { return }
             guard let bus, let event = NetworkEvent(flowEvent: flowEvent) else { return }
             if case .packet = event { inspected.increment() }
             bus.publish(event)

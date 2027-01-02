@@ -18,11 +18,19 @@ public struct ZeekLayout: Sendable {
     let local: LocalNetworks
     /// The requests so far of each open connection.
     private var depths: [String: Int] = [:]
+    /// What is not yet complete, by connection.
+    private var mails: [String: ZeekMail] = [:]
+    private var transfers: [String: ZeekFTP] = [:]
+    private var shares: [String: ZeekSMB] = [:]
+    private var leases = ZeekDHCP()
     /// When each certificate was last logged. Zeek logs one again after a day.
     private var certificates: [String: Double] = [:]
     private static let maxCertificates = 100_000
 
     public init(localNetworks: LocalNetworks = .standard) { local = localNetworks }
+
+    /// The logs that Zeek has and SwiftBeat's own layout does not.
+    public static let additionalLogs = ["ldap_search", "smb_files", "smb_mapping", "smb_cmd", "ntp_control", "ntp_private"]
 
     /// The columns of a log. Those that Zeek does not have get types by name.
     public static func schema(of log: String) -> ZeekSchema? {
@@ -50,12 +58,34 @@ public struct ZeekLayout: Sendable {
         switch event {
         case .flow(let flow):
             depths[flow.uid] = nil
-            return [connection(flow)]
-        case .transaction(let transaction, let time): return rows(for: transaction, time)
+            shares[flow.uid] = nil
+            return rest(of: flow.uid) + [connection(flow)]
+        case .transaction(let transaction, let time):
+            return rows(for: transaction, time)
         case .file(let event): return [file(event)]
         case .weird(let weird): return [Self.weird(weird)]
         default: return nil
         }
+    }
+
+    /// The records of what is over by the time of an event, because nothing
+    /// followed. Belongs before its own records.
+    public mutating func overdue(at event: FlowEvent) -> [ZeekRow] {
+        guard case .transaction(_, let time) = event else { return [] }
+        return leases.rows(at: time.wallClock.timeIntervalSince1970)
+    }
+
+    /// The records of what had no end when the capture ended.
+    public mutating func finish() -> [ZeekRow] {
+        leases.finish() + (mails.keys.sorted() + transfers.keys.sorted()).flatMap { rest(of: $0) }
+    }
+
+    /// The records that wait for more from a connection.
+    private mutating func rest(of uid: String) -> [ZeekRow] {
+        var rows: [ZeekRow] = []
+        if var mail = mails.removeValue(forKey: uid) { rows += mail.finish() }
+        if var transfer = transfers.removeValue(forKey: uid) { rows += transfer.finish() }
+        return rows
     }
 
     private mutating func rows(for transaction: Transaction, _ time: CaptureTime) -> [ZeekRow]? {
@@ -68,16 +98,35 @@ public struct ZeekLayout: Sendable {
             }
             return [Self.http(transaction, time, depth: depth)]
         case "dns": return [Self.dns(transaction, time)]
-        case "tls", "dtls": return [Self.ssl(transaction, time)] + newCertificates(of: transaction, time)
+        case "tls", "dtls": return [Self.ssl(transaction, time)] + certificateRows(of: transaction, time)
         case "ssh": return [ssh(transaction, time)]
-        case "quic": return [Self.quic(transaction, time)] + newCertificates(of: transaction, time)
+        case "quic": return [Self.quic(transaction, time)] + certificateRows(of: transaction, time)
+        case "smtp": return mails[transaction.uid ?? "", default: ZeekMail()].rows(for: transaction, time)
+        case "ftp": return transfers[transaction.uid ?? "", default: ZeekFTP()].rows(for: transaction, time)
+        case "ftp-data":
+            guard let uid = transaction.bufferText(.ftpControlUID) else { return [] }
+            return transfers[uid]?.add(transaction) ?? []
+        case "dhcp": return leases.rows(for: transaction, time)
+        case "smb": return shares[transaction.uid ?? "", default: ZeekSMB()].rows(for: transaction, time)
+        case "sip": return Self.sip(transaction, time)
+        case "ntp": return Self.ntp(transaction, time)
+        case "modbus": return Self.modbus(transaction, time)
+        case "syslog": return [Self.syslog(transaction, time)]
+        case "websocket": return [Self.websocket(transaction, time)]
+        case "krb5": return Self.kerberos(transaction, time).map { [$0] } ?? []
+        case "ldap": return [Self.ldap(transaction, time)]
+        case "mysql": return [Self.mysql(transaction, time)]
+        case "pgsql": return [Self.postgresql(transaction, time)]
+        case "redis": return Self.redis(transaction, time).map { [$0] } ?? []
         default: return nil
         }
     }
 
-    private mutating func newCertificates(of transaction: Transaction, _ time: CaptureTime) -> [ZeekRow] {
+    /// Every certificate is a file, and a new one has a record in `x509`.
+    private mutating func certificateRows(of transaction: Transaction, _ time: CaptureTime) -> [ZeekRow] {
         let now = time.wallClock.timeIntervalSince1970
-        return transaction.certificates.enumerated().compactMap { index, certificate in
+        let files = transaction.certificates.enumerated().map { file($1, isHost: $0 == 0, of: transaction, time) }
+        return files + transaction.certificates.enumerated().compactMap { index, certificate in
             if let last = certificates[certificate.sha256], now - last < 86_400 { return nil }
             if certificates.count >= Self.maxCertificates { certificates.removeAll() }
             certificates[certificate.sha256] = now

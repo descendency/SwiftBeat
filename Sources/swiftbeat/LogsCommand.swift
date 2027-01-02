@@ -28,11 +28,15 @@ struct Logs: AsyncParsableCommand {
             --layout zeek writes the logs as Zeek 9 does: its columns, types
             and file headers, so that zeek-cut and other tools for Zeek's
             logs read them. Logs that Zeek does not have keep their columns.
+            smtp.log then has one line for each message, dhcp.log one for each
+            address, and smb_files.log, smb_mapping.log and smb_cmd.log
+            replace smb.log.
 
                 swiftbeat logs -r capture.pcap
                 swiftbeat logs -r capture.pcap --log-dir ./out --json
                 swiftbeat logs -r capture.pcap --eve eve.json
                 swiftbeat logs -r capture.pcap --layout zeek --log-dir ./out
+                swiftbeat logs -r capture.pcap --extract-dir ./files
                 sudo swiftbeat logs -i en0 tcp
             """
     )
@@ -60,6 +64,22 @@ struct Logs: AsyncParsableCommand {
     @Option(name: .customLong("eve"), help: "Also write a Suricata-style EVE JSON file (http/dns/tls/flow events).")
     var eve: String?
 
+    @Option(
+        name: .customLong("extract-dir"),
+        help: ArgumentHelp(
+            "Also save the files that connections carry into this directory.",
+            discussion: """
+                Their names have the protocol and the fuid of files.log, never a name from the network. \
+                They can be malware: do not open them on a computer that matters.
+                """))
+    var extractDirectory: String?
+
+    @Option(name: .customLong("extract-limit"), help: "The most megabytes to save of one file.")
+    var extractLimit = 100
+
+    @Option(name: .customLong("extract-total"), help: "The most megabytes to save in all.")
+    var extractTotal = 10_240
+
     @OptionGroup var secrets: SecretOptions
 
     @Argument(parsing: .remaining, help: "BPF filter expression, e.g. 'tcp port 443'.")
@@ -73,6 +93,9 @@ struct Logs: AsyncParsableCommand {
             throw ValidationError("Specify only one source: -i or -r, not both.")
         default:
             break
+        }
+        if extractLimit < 1 || extractTotal < 1 || max(extractLimit, extractTotal) > 1 << 40 {
+            throw ValidationError("--extract-limit and --extract-total need at least 1 megabyte.")
         }
         if LocalNetworks(localNetworks) == nil {
             throw ValidationError("--local-net needs networks such as 198.51.100.0/24 or 2001:db8::/32.")
@@ -91,8 +114,12 @@ struct Logs: AsyncParsableCommand {
 
         // The logging pass is the one that also writes weird.log, so it
         // turns on the per-packet anomaly detection the other commands skip.
+        let files = try extractDirectory.map { directory in
+            try FileStore(
+                directory: directory, limits: .init(bytesPerFile: extractLimit << 20, totalBytes: extractTotal << 20))
+        }
         let analysis = AnalysisEngine(
-            weirdDetection: true, secrets: try secrets.read())
+            weirdDetection: true, secrets: try secrets.read(), files: files)
 
         let captureTask = Task { () -> (LogSet.Counts, UnreadFrames) in
             let logs = LogSet(
@@ -107,6 +134,7 @@ struct Logs: AsyncParsableCommand {
                 let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
                 unread = try await analysis.run(defragmented(capture.packets()), logs: logs).unread
             }
+            logs.finish()
             return (logs.totals, unread)
         }
 
@@ -122,6 +150,12 @@ struct Logs: AsyncParsableCommand {
             + "\(counts.dns) dns, \(counts.ssl) ssl, \(counts.x509) x509, "
             + "\(counts.ssh) ssh, \(counts.quic) quic, \(counts.files) files, \(counts.weird) weird\(exports)\(protocols) records to \(directory)."
         if let evePath { summary += " \(counts.eve) EVE events to \(evePath)." }
+        if let files {
+            summary += " Saved \(files.savedFiles.total) files to \(files.directory)"
+            if files.savedFiles.cutOff > 0 { summary += ", \(files.savedFiles.cutOff) of them only in part" }
+            if files.unsavedFiles > 0 { summary += ", and could not save \(files.unsavedFiles)" }
+            summary += "."
+        }
         writeStandardError(summary)
         warn(about: unread)
     }

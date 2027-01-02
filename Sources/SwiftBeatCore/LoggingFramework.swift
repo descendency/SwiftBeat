@@ -66,7 +66,7 @@ public final class LogSet: @unchecked Sendable {
         }
         let wantsHeader = format == .tsv
         let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files", "netflow", "sflow", "sflow_counters"]
-            + ProtocolLog.allCases.map(\.rawValue)
+            + ProtocolLog.allCases.map(\.rawValue) + (layout == .zeek ? ZeekLayout.additionalLogs : [])
         writers = Dictionary(uniqueKeysWithValues: names.map { name in
             guard wantsHeader else { return (name, LogFileWriter(path: path(name), header: nil)) }
             guard layout == .zeek, let schema = ZeekLayout.schema(of: name) else {
@@ -85,22 +85,36 @@ public final class LogSet: @unchecked Sendable {
     private let zeek = ZeekEventRenderer()
     private let eve = EveEventRenderer()
 
+    private func line(_ row: ZeekRow) -> ZeekLine? {
+        let line =
+            format == .tsv
+            ? ZeekLayout.schema(of: row.log).map(row.line)
+            : (try? encoder.encode(row)).map { String(decoding: $0, as: UTF8.self) }
+        return line.map { ZeekLine(log: row.log, line: $0) }
+    }
+
     private func lines(for event: FlowEvent) -> [ZeekLine] {
-        if let rows = layout?.rows(for: event) {
-            return rows.compactMap { row in
-                let line =
-                    format == .tsv
-                    ? ZeekLayout.schema(of: row.log).map(row.line)
-                    : (try? encoder.encode(row)).map { String(decoding: $0, as: UTF8.self) }
-                return line.map { ZeekLine(log: row.log, line: $0) }
-            }
-        }
+        if let rows = layout?.rows(for: event) { return rows.compactMap(line) }
         return format == .tsv ? zeek.lines(for: event)
             : (try? zeek.jsonLines(for: event, encoder: encoder)) ?? []
     }
 
+    /// Whether messages that nothing answers have a record too.
+    var wantsMinorTransactions: Bool { layout != nil }
+
     public func handle(_ event: FlowEvent) {
-        let lines = lines(for: event)
+        if let rows = layout?.overdue(at: event), !rows.isEmpty { write(rows.compactMap(line)) }
+        write(lines(for: event))
+        if case .transaction(let transaction, _) = event, transaction.isMinor { return }
+        if let eveWriter, let lines = try? eve.jsonLines(for: event) {
+            for line in lines {
+                eveWriter.writeLine(line)
+                counts.eve += 1
+            }
+        }
+    }
+
+    private func write(_ lines: [ZeekLine]) {
         for line in lines {
             writers[line.log]?.writeLine(line.line)
             switch line.log {
@@ -119,17 +133,17 @@ public final class LogSet: @unchecked Sendable {
             default: counts.protocols[line.log, default: 0] += 1
             }
         }
-        if let eveWriter, let lines = try? eve.jsonLines(for: event) {
-            for line in lines {
-                eveWriter.writeLine(line)
-                counts.eve += 1
-            }
-        }
+    }
+
+    /// Writes the records that wait for more, at the end of the capture.
+    public func finish() {
+        if let rows = layout?.finish() { write(rows.compactMap(line)) }
     }
 
     public var totals: Counts { counts }
 
     public func close() {
+        finish()
         for writer in writers.values { writer.close() }
         eveWriter?.close()
     }
