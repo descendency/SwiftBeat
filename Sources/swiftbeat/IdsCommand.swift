@@ -2,6 +2,7 @@ import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
+import SwiftBeatZeek
 import SwiftBeatDetect
 
 struct Ids: AsyncParsableCommand {
@@ -63,6 +64,14 @@ struct Ids: AsyncParsableCommand {
     @Option(name: .customLong("notice-log"), help: "Also write Zeek-style notice.log entries (one per alert) to this file.")
     var noticeLog: String?
 
+    @Option(name: .customLong("notice-layout"), help: "The columns of --notice-log: swiftbeat, or zeek for those of Zeek.")
+    var noticeLayout: LogLayout = .swiftbeat
+
+    @Option(
+        name: .customLong("suppress-for"),
+        help: "Do not repeat an entry of --notice-log for this many seconds. 0 repeats all. Default: 3600 with --notice-layout zeek, as in Zeek, otherwise 0.")
+    var suppressFor: Double?
+
     @Flag(name: .customLong("quiet"), help: "Suppress console alerts (use with --output-file).")
     var quiet = false
 
@@ -105,6 +114,7 @@ struct Ids: AsyncParsableCommand {
         let connLogPath = connLog
         let fastLogPath = fastLog
         let noticeLogPath = noticeLog
+        let (noticeLayout, suppressFor) = (noticeLayout, suppressFor)
         let readPath = read
         let iface = interface
         let classifications = try classification.map { try ClassificationConfig.load(path: $0) }
@@ -119,7 +129,10 @@ struct Ids: AsyncParsableCommand {
         let captureTask = Task { () -> Summary in
             let collector = AlertCollector(
                 json: jsonOutput, eve: eveOutput, quiet: quietOutput,
-                outputPath: outputPath, fastLogPath: fastLogPath, noticeLogPath: noticeLogPath,
+                outputPath: outputPath, fastLogPath: fastLogPath,
+                noticeWriter: noticeLogPath.map {
+                    NoticeWriter(path: $0, layout: noticeLayout, suppressingFor: suppressFor)
+                },
                 thresholds: thresholds, classifications: classifications
             )
             defer { collector.close() }
@@ -262,8 +275,7 @@ private final class AlertCollector: @unchecked Sendable {
     private let encoder: JSONEncoder
     private let fileHandle: FileHandle?
     private let fastLogHandle: FileHandle?
-    private let noticeHandle: FileHandle?
-    private var wroteNoticeHeader = false
+    private let noticeWriter: NoticeWriter?
     private let thresholds: [Int: ThresholdSpec]
     private let classifications: ClassificationConfig
     private var gate = ThresholdGate()
@@ -273,7 +285,7 @@ private final class AlertCollector: @unchecked Sendable {
 
     init(
         json: Bool, eve: Bool, quiet: Bool,
-        outputPath: String?, fastLogPath: String?, noticeLogPath: String?,
+        outputPath: String?, fastLogPath: String?, noticeWriter: NoticeWriter?,
         thresholds: [Int: ThresholdSpec], classifications: ClassificationConfig
     ) {
         self.json = json
@@ -287,7 +299,7 @@ private final class AlertCollector: @unchecked Sendable {
 
         self.fileHandle = Self.openForAppend(outputPath)
         self.fastLogHandle = Self.openForAppend(fastLogPath)
-        self.noticeHandle = Self.openForAppend(noticeLogPath)
+        self.noticeWriter = noticeWriter
     }
 
     private static func openForAppend(_ path: String?) -> FileHandle? {
@@ -327,13 +339,7 @@ private final class AlertCollector: @unchecked Sendable {
             let line = alert.fastLogLine(classifications: classifications) + "\n"
             try? fastLogHandle.write(contentsOf: Data(line.utf8))
         }
-        if let noticeHandle {
-            if !wroteNoticeHeader {
-                try? noticeHandle.write(contentsOf: Data((Notice.logHeader + "\n").utf8))
-                wroteNoticeHeader = true
-            }
-            try? noticeHandle.write(contentsOf: Data((alert.asNotice().logLine + "\n").utf8))
-        }
+        noticeWriter?.write(alert.asNotice())
     }
 
     private func consoleLine(_ alert: Alert) -> String {
@@ -352,7 +358,7 @@ private final class AlertCollector: @unchecked Sendable {
     func close() {
         try? fileHandle?.close()
         try? fastLogHandle?.close()
-        try? noticeHandle?.close()
+        noticeWriter?.close()
     }
 }
 

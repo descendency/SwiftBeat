@@ -14,9 +14,13 @@ import SwiftFlowCore
 /// clear, and only their own analyzers see that. The engine tracks DNS over UDP itself,
 /// so only DNS over TCP needs an analyzer. The same goes for SIP and syslog.
 ///
-/// - Parameter secrets: what opens encrypted connections.
-func standardAnalyzers(secrets: SessionSecrets = SessionSecrets()) -> SwiftFlowCore.AnalyzerRegistry {
-    var registry = SwiftFlowCore.AnalyzerRegistry()
+/// - Parameters:
+///   - secrets: what opens encrypted connections.
+///   - files: where to save the files of connections. `nil` saves none.
+func standardAnalyzers(
+    secrets: SessionSecrets = SessionSecrets(), files: FileStore? = nil
+) -> SwiftFlowCore.AnalyzerRegistry {
+    var registry = SwiftFlowCore.AnalyzerRegistry(fileOptions: SwiftFlowCore.FileOptions(store: files))
     // Both match the opening of HTTP/2, so the more exact one comes first.
     registry.register(SwiftFlowCore.HTTP2ConnectionAnalyzer.self)
     registry.register(SwiftFlowCore.HTTPConnectionAnalyzer.self)

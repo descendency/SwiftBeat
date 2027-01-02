@@ -72,7 +72,8 @@ public struct PolicyProgram: Sendable {
                 message: message,
                 uid: event.uid,
                 sourceAddress: event.string("id.orig_h"),
-                destinationAddress: event.string("id.resp_h")
+                destinationAddress: event.string("id.resp_h"),
+                connection: event.connection
             )))
         }
     }

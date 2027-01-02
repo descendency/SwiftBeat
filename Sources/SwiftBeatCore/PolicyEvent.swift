@@ -23,6 +23,15 @@ public struct PolicyEvent: Sendable, Equatable {
     public func string(_ key: String) -> String? { fields[key]?.stringValue }
     public func int(_ key: String) -> Int? { fields[key]?.intValue }
 
+    /// The connection of the event, for notices.
+    var connection: Notice.Connection? {
+        guard let client = string("id.orig_h"), let server = string("id.resp_h") else { return nil }
+        func port(_ name: String) -> UInt16 { int(name).flatMap(UInt16.init(exactly:)) ?? 0 }
+        return .init(
+            originatorAddress: client, originatorPort: port("id.orig_p"), responderAddress: server,
+            responderPort: port("id.resp_p"), transport: string("proto")?.lowercased())
+    }
+
     /// True when a field is present and not `unset`.
     public func isSet(_ key: String) -> Bool {
         guard let value = fields[key], !value.isUnset else { return false }
@@ -275,6 +284,7 @@ extension PolicyEvent {
         fields["total_bytes"] = .count(file.totalBytes)
         fields["missing_bytes"] = .count(file.missingBytes ?? 0)
         fields["md5"] = file.md5.isEmpty ? .unset : .string(file.md5)
+        fields["sha1"] = file.sha1.isEmpty ? .unset : .string(file.sha1)
         fields["sha256"] = file.sha256.isEmpty ? .unset : .string(file.sha256)
         return PolicyEvent(name: "file_hash", ts: ts, fields: fields)
     }

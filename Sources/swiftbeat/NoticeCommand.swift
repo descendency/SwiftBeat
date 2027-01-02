@@ -2,6 +2,7 @@ import SwiftBeatCapture
 import ArgumentParser
 import Foundation
 import SwiftBeatCore
+import SwiftBeatZeek
 
 struct Notices: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -33,6 +34,14 @@ struct Notices: AsyncParsableCommand {
 
     @Option(name: .customLong("notice-log"), help: "Append notices (TSV) to this file instead of stdout.")
     var noticeLog: String?
+
+    @Option(name: .customLong("layout"), help: "The columns of the notices: swiftbeat, or zeek for those of Zeek's notice.log.")
+    var layout: LogLayout = .swiftbeat
+
+    @Option(
+        name: .customLong("suppress-for"),
+        help: "Do not repeat a notice for this many seconds. 0 repeats all. Default: 3600 with --layout zeek, as in Zeek, otherwise 0.")
+    var suppressFor: Double?
 
     @Option(name: .customLong("policy"), help: "Load policy handlers from a script file instead of the built-ins.")
     var policy: String?
@@ -82,21 +91,13 @@ struct Notices: AsyncParsableCommand {
 
         let analysis = AnalysisEngine(secrets: try secrets.read())
 
-        if noticeLogPath == nil {
-            print(Notice.logHeader)
-        }
+        let (layout, suppressFor) = (layout, suppressFor)
 
-        let captureTask = Task { () -> (Int, UnreadFrames) in
-            let writer = noticeLogPath.map { NoticeWriter(path: $0) }
-            defer { writer?.close() }
+        let captureTask = Task { () -> (written: Int, suppressed: Int, UnreadFrames) in
+            let writer = NoticeWriter(path: noticeLogPath, layout: layout, suppressingFor: suppressFor)
+            defer { writer.close() }
 
-            let engine = PolicyEngine(onNotice: { notice in
-                if let writer {
-                    writer.write(notice)
-                } else {
-                    print(notice.logLine)
-                }
-            }, maxTableEntries: stateCap)
+            let engine = PolicyEngine(onNotice: writer.write, maxTableEntries: stateCap)
             if let program {
                 program.install(into: engine)
             } else {
@@ -108,13 +109,9 @@ struct Notices: AsyncParsableCommand {
 
             // Intel matching runs as its own bus sink, raising
             // Intel::Match notices through the same writer.
-            let intelCount = Counter()
             if let intelStore {
                 bus.subscribe { event in
-                    for notice in intelStore.notices(for: event) {
-                        if let writer { writer.write(notice) } else { print(notice.logLine) }
-                        intelCount.increment()
-                    }
+                    intelStore.notices(for: event).forEach(writer.write)
                 }
             }
 
@@ -126,47 +123,14 @@ struct Notices: AsyncParsableCommand {
                 let capture = try openLiveSource(interface: interfaceName ?? "", filter: expression)
                 unread = try await analysis.run(defragmented(capture.packets()), bus: bus).unread
             }
-            return (engine.noticeCount + intelCount.value, unread)
+            return (writer.written, writer.suppressed, unread)
         }
 
         let sigintSource = installInterruptHandler(cancelling: captureTask)
         defer { sigintSource.cancel() }
 
-        let (count, unread) = try await captureTask.value
-        writeStandardError("Raised \(count) notices.")
+        let (count, suppressed, unread) = try await captureTask.value
+        writeStandardError("Raised \(count) notices" + (suppressed > 0 ? ", and suppressed \(suppressed) that repeated one." : "."))
         warn(about: unread)
     }
-}
-
-/// A tiny mutable counter shared into the capture task's serial sink.
-private final class Counter: @unchecked Sendable {
-    private(set) var value = 0
-    func increment() { value += 1 }
-}
-
-/// Appends notice TSV lines to a file, writing the header once.
-private final class NoticeWriter: @unchecked Sendable {
-    private let fileHandle: FileHandle?
-    private var wroteHeader = false
-
-    init(path: String) {
-        let manager = FileManager.default
-        if !manager.fileExists(atPath: path) {
-            manager.createFile(atPath: path, contents: nil)
-        }
-        let handle = FileHandle(forWritingAtPath: path)
-        _ = try? handle?.seekToEnd()
-        self.fileHandle = handle
-    }
-
-    func write(_ notice: Notice) {
-        guard let fileHandle else { return }
-        if !wroteHeader {
-            try? fileHandle.write(contentsOf: Data((Notice.logHeader + "\n").utf8))
-            wroteHeader = true
-        }
-        try? fileHandle.write(contentsOf: Data((notice.logLine + "\n").utf8))
-    }
-
-    func close() { try? fileHandle?.close() }
 }

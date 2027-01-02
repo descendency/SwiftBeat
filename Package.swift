@@ -20,7 +20,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/descendency/SwiftPacket.git", .upToNextMinor(from: "0.11.1")),
-        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.20.0")),
+        .package(url: "https://github.com/descendency/SwiftFlow.git", .upToNextMinor(from: "0.21.0")),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
     ],
     targets: [

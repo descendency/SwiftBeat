@@ -29,7 +29,7 @@ struct Conn: AsyncParsableCommand {
     @Option(name: [.customShort("r"), .customLong("read")], help: "Read packets from a .pcap file.")
     var read: String?
 
-    @Option(help: "Close a connection after this many seconds without packets.")
+    @Option(help: "Close a connection after this many seconds without packets, or five times as many if it is an established TCP connection.")
     var timeout: Int = 60
 
     @Flag(help: "Emit connection records as JSON lines instead of TSV.")

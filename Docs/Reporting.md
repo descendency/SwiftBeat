@@ -55,8 +55,8 @@ events alongside the logs.
 - QUIC has its own log. DTLS uses the SSL and X.509 logs.
 - smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql and redis have
   a log with one line for each command: the shared columns, then `duration`,
-  `request`, `response`, `outcome` and the fields of the protocol. They do not
-  have the layout of Zeek's logs with these names. EVE has no records for them.
+  `request`, `response`, `outcome` and the fields of the protocol. Only
+  `--layout zeek` gives them the columns of Zeek. EVE has no records for them.
 - sip, dhcp, ntp, syslog, coap, modbus, bgp and tacacs have logs with the same layout.
   The requester is the originator, so it can be the server of the connection. DHCP keeps
   the addresses of the request, which for a broadcast are 0.0.0.0 and 255.255.255.255.
@@ -71,6 +71,32 @@ events alongside the logs.
 - netflow.log has the flows that routers report with NetFlow or IPFIX. sflow.log has the same columns
   for each packet that a switch sampled with sFlow: `sampling` is the rate, `orig_ip_bytes` the length of the
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
+- `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
+  quic, files, weird, smtp, ftp, dhcp, sip, kerberos, ldap, ldap_search, smb_files, smb_mapping, smb_cmd, mysql,
+  postgresql, redis, ntp, ntp_control, ntp_private, modbus, syslog and websocket, and so does notice.log with
+  `notice --layout zeek`. They differ from Zeek in these points:
+  - `tunnel_parents` of conn is always unset.
+  - `response_body_len` and the files of http count compressed bytes, which Zeek unpacks first. The
+    parts of a multipart body are one file. A password in `Authorization` is always `<hidden>`.
+  - `curve` and `ssl_history` of ssl are unset for DTLS, and so is `client_cert_chain_fps` if the
+    client sent a certificate. x509 has no certificates of clients.
+  - `auth_success` and `auth_attempts` of ssh are unset. Zeek guesses them from packet sizes.
+  - `history` of quic is unset.
+  - In files, `timedout` is always false and `depth` 0. Each answer to a request for a range is its own file.
+  - weird has SwiftBeat's anomalies, which are fewer than Zeek's: checksums, packets that cannot be
+    decoded, gaps, and odd framing of HTTP.
+  - In notice, the place of the address is unset, and the only action is `Notice::ACTION_LOG`. Notices
+    are the same if their name, text and addresses are.
+  - smtp has no headers if only the server's side was captured.
+  - kerberos has no columns for certificates, and no tickets inside SMB, LDAP or RPC.
+  - ldap and ldap_search have no LDAP over UDP. Filters can have other parentheses.
+  - smb_cmd fills `tree` where Zeek leaves it empty. SMB 1 is not read.
+  - postgresql has a line for each step of an extended query, and no notices of the server.
+  - redis shows how many values an array has, not the values.
+  - syslog has no messages without a priority.
+  - Messages that were sent again after the answer are not in sip, dhcp and postgresql.
+- `logs --extract-dir` saves files as `PROTOCOL-fuid`. Nobody else can read them. They can be malware, so open them
+  with care. `extracted_cutoff` in Zeek's layout says if a limit cut one short.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.
@@ -98,6 +124,7 @@ delivery against a capture. A new analyzer does not automatically get a log.
 | 0.43.x | 0.18.x | 0.10.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.44.x | 0.19.x | 0.11.x | SwiftBeatZeek, SwiftBeatEVE |
 | 0.45.x | 0.20.x | 0.11.x | SwiftBeatZeek, SwiftBeatEVE |
+| 0.46.x | 0.21.x | 0.11.x | SwiftBeatZeek, SwiftBeatEVE |
 
 SwiftFlow 0.11.x deprecated its own renderer products. If you use those
 products, update the package requirements and imports together. Applications

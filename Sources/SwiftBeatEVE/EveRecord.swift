@@ -83,7 +83,7 @@ public struct EveRecord: Encodable, Sendable {
             state: String?, service: String?, pktsToServer: Int, pktsToClient: Int,
             bytesToServer: Int, bytesToClient: Int, history: String?,
             ja4t: String? = nil, ja4ts: String? = nil)
-        case fileinfo(fuid: String, mimeType: String?, size: Int, md5: String, sha256: String)
+        case fileinfo(fuid: String, mimeType: String?, size: Int, md5: String, sha256: String, sha1: String = "")
     }
 
     public let timestamp: String
@@ -226,12 +226,13 @@ public struct EveRecord: Encodable, Sendable {
             try flow.encodeIfPresent(history, forKey: .history)
             try flow.encodeIfPresent(ja4t, forKey: .ja4t)
             try flow.encodeIfPresent(ja4ts, forKey: .ja4ts)
-        case let .fileinfo(fuid, mimeType, size, md5, sha256):
+        case let .fileinfo(fuid, mimeType, size, md5, sha256, sha1):
             var file = container.nestedContainer(keyedBy: FileinfoKeys.self, forKey: .fileinfo)
             try file.encode(fuid, forKey: .fileid)
             try file.encodeIfPresent(mimeType, forKey: .mimeType)
             try file.encode(size, forKey: .size)
             if !md5.isEmpty { try file.encode(md5, forKey: .md5) }
+            if !sha1.isEmpty { try file.encode(sha1, forKey: .sha1) }
             // Without all of a file there is no hash.
             if !sha256.isEmpty { try file.encode(sha256, forKey: .sha256) }
         }
@@ -269,7 +270,7 @@ public struct EveRecord: Encodable, Sendable {
         case state, history, ja4t, ja4ts
     }
     private enum FileinfoKeys: String, CodingKey {
-        case fileid, size, md5, sha256
+        case fileid, size, md5, sha1, sha256
         case mimeType = "magic"
     }
 
@@ -435,7 +436,8 @@ extension EveRecord {
             payload: .fileinfo(
                 fuid: event.file.fuid, mimeType: event.file.mimeType,
                 // Suricata counts the bytes that it saw.
-                size: event.file.totalBytes - (event.file.missingBytes ?? 0), md5: event.file.md5, sha256: event.file.sha256
+                size: event.file.totalBytes - (event.file.missingBytes ?? 0), md5: event.file.md5, sha256: event.file.sha256,
+                sha1: event.file.sha1
             )
         )
     }
