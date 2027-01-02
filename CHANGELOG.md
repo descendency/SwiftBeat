@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org).
 
-## [0.44.0] - unreleased
+## [0.44.0] - 2027-01-01
 
 ### Added
 - `--key-log` opens SSL 3.0 to TLS 1.1, TLS 1.2 with CBC, CCM, Triple DES and RC4, and LDAP that
