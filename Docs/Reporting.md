@@ -71,8 +71,8 @@ events alongside the logs.
 - netflow.log has the flows that routers report with NetFlow or IPFIX. sflow.log has the same columns
   for each packet that a switch sampled with sFlow: `sampling` is the rate, `orig_ip_bytes` the length of the
   packet, and `start` and `end` are unset. sflow_counters.log has the counters of interfaces. Zeek has no such logs.
-- `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh
-  and quic. They differ from Zeek in these points:
+- `logs --layout zeek` has Zeek's columns, values and file headers for conn, http, dns, ssl, x509, ssh,
+  quic, files and weird, and so does notice.log with `notice --layout zeek`. They differ from Zeek in these points:
   - `tunnel_parents` of conn is always unset.
   - `response_body_len` and the files of http count compressed bytes, which Zeek unpacks first. The
     parts of a multipart body are one file. A password in `Authorization` is always `<hidden>`.
@@ -80,6 +80,14 @@ events alongside the logs.
     client sent a certificate. x509 has no certificates of clients.
   - `auth_success` and `auth_attempts` of ssh are unset. Zeek guesses them from packet sizes.
   - `history` of quic is unset.
+  - In files, `duration` and the columns for extracted files are unset, and `depth` is 0. `ts` is the
+    end of the file, not its start. `total_bytes` is set even if the protocol does not tell the size.
+    Certificates are not in it. A body of HTTP with a gap, or cut off by the end of the connection, is
+    not either. Each answer to a request for a range is its own file, and a mail is one file.
+  - weird has SwiftBeat's anomalies, which are fewer than Zeek's: checksums, packets that cannot be
+    decoded, gaps, and odd framing of HTTP.
+  - In notice, the columns for files and the place of the address are unset, and the only action is
+    `Notice::ACTION_LOG`. Notices are the same if their name, text and addresses are.
 - EVE timestamps use UTC. Unanswered DNS requests are queries. Flow records
   include app_proto when available. Detection alerts include gid and separate
   transport from application protocol for transaction matches.

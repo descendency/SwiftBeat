@@ -88,7 +88,11 @@ extension IntelStore {
             for address in [record.originatorAddress, record.responderAddress] {
                 if let hit = match(address, kind: .address) {
                     out.append(notice(hit, ts: record.ts, uid: record.uid,
-                                      src: record.originatorAddress, dst: record.responderAddress))
+                                      connection: Notice.Connection(
+                                        originatorAddress: record.originatorAddress,
+                                        originatorPort: record.originatorPort ?? 0,
+                                        responderAddress: record.responderAddress,
+                                        responderPort: record.responderPort ?? 0, transport: record.proto.lowercased())))
                 }
             }
             return out
@@ -98,7 +102,10 @@ extension IntelStore {
             func add(_ hit: Hit?) {
                 guard let hit else { return }
                 out.append(notice(hit, ts: ts, uid: tx.uid,
-                                  src: tx.client.address, dst: tx.server.address))
+                                  connection: Notice.Connection(
+                                    originatorAddress: tx.client.address, originatorPort: tx.client.port,
+                                    responderAddress: tx.server.address, responderPort: tx.server.port,
+                                    transport: tx.transport.lowercased())))
             }
             if tx.type == "dns", let query = tx.inspectionText(.dnsQuery) ?? tx.query {
                 add(match(query, kind: .domain))
@@ -140,21 +147,24 @@ extension IntelStore {
             }
             for file in tx.files {
                 add(match(file.sha256, kind: .fileHash))
+                add(match(file.sha1, kind: .fileHash))
                 add(match(file.md5, kind: .fileHash))
             }
             return out
         }
     }
 
-    private func notice(_ hit: Hit, ts: Double, uid: String?, src: String, dst: String) -> Notice {
+    private func notice(_ hit: Hit, ts: Double, uid: String?, connection: Notice.Connection) -> Notice {
         Notice(
             ts: ts,
             note: "Intel::Match",
             message: "intel hit on \(hit.indicator)"
                 + (hit.source.map { " (source: \($0))" } ?? ""),
             uid: uid,
-            sourceAddress: src,
-            destinationAddress: dst
+            sourceAddress: connection.originatorAddress,
+            destinationAddress: connection.responderAddress,
+            connection: connection,
+            subject: hit.indicator
         )
     }
 }

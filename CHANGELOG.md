@@ -9,9 +9,14 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ### Added
 - `logs --layout zeek` writes the logs as Zeek 9 does, with its columns, types, values and file
   headers, so that `zeek-cut` and other tools for Zeek's logs read them. `conn`, `http`, `dns`,
-  `ssl`, `x509`, `ssh` and `quic` have Zeek's columns so far. The others keep their columns, with
+  `ssl`, `x509`, `ssh`, `quic`, `files` and `weird` have Zeek's columns so far. The others keep their columns, with
   Zeek's file headers. `--local-net` names the networks for `local_orig`, `local_resp` and
   `direction`. `Docs/Reporting.md` lists what differs from Zeek.
+- `notice --layout zeek` and `ids --notice-layout zeek` write notices with the columns of Zeek's
+  `notice.log`. `--suppress-for` keeps a notice from being repeated for some seconds: an hour with
+  Zeek's layout, as in Zeek, and otherwise never.
+- SHA-1 hashes of files: in `files.log` with Zeek's layout, in `fileinfo` of EVE, as `sha1` of the
+  policy event `file_hash`, and for matches with indicators.
 
 ### Changed
 - An established TCP connection stays open for 5 silent minutes, as in Zeek, not one. With

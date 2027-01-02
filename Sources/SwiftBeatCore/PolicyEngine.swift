@@ -246,7 +246,8 @@ public enum StandardPolicies {
                 message: "\(event.string("method") ?? "?") \(event.string("uri") ?? "/") sent without a User-Agent",
                 uid: event.uid,
                 sourceAddress: event.string("id.orig_h"),
-                destinationAddress: event.string("id.resp_h")
+                destinationAddress: event.string("id.resp_h"),
+                connection: event.connection
             ))]
         }
 
@@ -259,7 +260,8 @@ public enum StandardPolicies {
                 message: "TLS handshake to \(event.string("id.resp_h") ?? "?") offered no SNI",
                 uid: event.uid,
                 sourceAddress: event.string("id.orig_h"),
-                destinationAddress: event.string("id.resp_h")
+                destinationAddress: event.string("id.resp_h"),
+                connection: event.connection
             ))]
         }
     }

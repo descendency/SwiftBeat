@@ -9,7 +9,7 @@ import Testing
 @Suite("Zeek layout")
 struct ZeekLayoutTests {
     private let client = FlowEndpoint(address: IPAddress("10.0.0.1")!, port: 44000)
-    private let server = FlowEndpoint(address: IPAddress("198.51.100.7")!, port: 80)
+    private let server = FlowEndpoint(address: IPAddress("93.184.216.34")!, port: 80)
     private let time = CaptureTime(wallClock: Date(timeIntervalSince1970: 100), offset: .zero)
 
     private func transaction(
@@ -49,8 +49,15 @@ struct ZeekLayoutTests {
         let one = try columns(.flow(flow(packets: 1)), &layout)
         #expect(one["duration"] == "-" && one["orig_bytes"] == "-" && one["orig_pkts"] == "1")
 
-        var wider = ZeekLayout(localNetworks: try #require(LocalNetworks(["198.51.100.0/24"])))
+        var wider = ZeekLayout(localNetworks: try #require(LocalNetworks(["93.184.216.0/24"])))
         #expect(try columns(.flow(flow(packets: 2)), &wider)["local_resp"] == "T")
+        let standard = LocalNetworks.standard
+        for local in ["169.254.1.1", "224.0.0.251", "255.255.255.255", "0.0.0.0", "203.0.113.9", "fe80::1", "2002:a01::1"] {
+            #expect(standard.contains(try #require(IPAddress(local))), "\(local)")
+        }
+        for remote in ["169.253.1.1", "8.8.8.8", "2606:4700::1", "2002:808::1"] {
+            #expect(!standard.contains(try #require(IPAddress(remote))), "\(remote)")
+        }
         #expect(LocalNetworks(["198.51.100.0/33"]) == nil && LocalNetworks(["example"]) == nil)
     }
 
@@ -133,5 +140,73 @@ struct ZeekLayoutTests {
         // Zeek has no such log. It keeps the columns of SwiftBeat.
         let coap = try String(contentsOf: folder.appendingPathComponent("coap.log"), encoding: .utf8)
         #expect(coap.contains("#types\ttime\tstring\taddr\tport\taddr\tport\tinterval") && coap.contains("\tdetails\n"))
+    }
+
+    @Test("files.log has the hashes, and who sent the file")
+    func fileRecord() throws {
+        var layout = ZeekLayout()
+        let file = FileObject(
+            fuid: "F1", source: "ftp-data", fromClient: false, mimeType: "text/plain", totalBytes: 10, md5: "aa",
+            sha256: "cc", name: "a b.txt", missingBytes: 3, sha1: "bb")
+        let event = FileEvent(file: file, uid: "C1", time: time, client: client, server: server, transport: .tcp)
+        let row = try columns(.file(event), &layout)
+        #expect(row["source"] == "FTP_DATA" && row["analyzers"] == "MD5,SHA1,SHA256" && row["filename"] == "a b.txt")
+        #expect(row["seen_bytes"] == "7" && row["total_bytes"] == "10" && row["missing_bytes"] == "3")
+        #expect(row["md5"] == "aa" && row["sha1"] == "bb" && row["sha256"] == "cc" && row["extracted"] == "-")
+        // The server sent it, and only the client is local.
+        #expect(row["is_orig"] == "F" && row["local_orig"] == "F" && row["id.orig_h"] == "10.0.0.1")
+    }
+
+    @Test("weird.log names the protocol")
+    func weirdRecord() throws {
+        var layout = ZeekLayout()
+        let row = try columns(
+            .weird(Weird(timestamp: Date(timeIntervalSince1970: 5), name: Weird.Name.badTCPChecksum, source: client, destination: server)),
+            &layout)
+        #expect(row["name"] == "bad_TCP_checksum" && row["source"] == "TCP" && row["id.resp_p"] == "80")
+        #expect(row["notice"] == "F" && row["peer"] == "zeek" && row["addl"] == "-")
+        let bare = try columns(.weird(Weird(timestamp: Date(timeIntervalSince1970: 5), name: "decode_failure")), &layout)
+        #expect(bare["id.orig_h"] == "-" && bare["source"] == "-")
+    }
+
+    private func notice(at ts: Double, _ message: String = "m") -> Notice {
+        Notice(
+            ts: ts, note: "Test::Note", message: message, uid: "C1", sourceAddress: "10.0.0.1",
+            destinationAddress: "93.184.216.34",
+            connection: .init(
+                originatorAddress: "10.0.0.1", originatorPort: 44000, responderAddress: "93.184.216.34",
+                responderPort: 80, transport: "tcp"))
+    }
+
+    @Test("notice.log in Zeek's layout, where a repeated notice waits for an hour")
+    func notices() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("notice-\(UUID()).log").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let writer = NoticeWriter(path: path, layout: .zeek)
+        for (ts, message) in [(0.0, "m"), (3599, "m"), (3599, "other"), (3600, "m")] { writer.write(notice(at: ts, message)) }
+        writer.close()
+        #expect(writer.written == 3 && writer.suppressed == 1)
+        let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(lines[4] == "#path\tnotice" && lines.count == 12 && lines[11].hasPrefix("#close\t"))
+        #expect(
+            lines[8]
+                == "0.000000\tC1\t10.0.0.1\t44000\t93.184.216.34\t80\t-\t-\t-\ttcp\tTest::Note\tm\t-\t10.0.0.1\t93.184.216.34\t80\t-\t-\tNotice::ACTION_LOG\t(empty)\t3600.000000\t-\t-\t-\t-\t-")
+    }
+
+    @Test("Other notices are not suppressed unless asked for, and the memory of them stays small")
+    func suppression() {
+        var none = NoticeSuppressor(seconds: 0)
+        let first = none.permits(notice(at: 1))
+        let second = none.permits(notice(at: 1))
+        #expect(first && second)
+        var some = NoticeSuppressor(seconds: 10)
+        // Each comes twice, and what is over is forgotten.
+        var wrong = 0
+        for index in 0..<5000 {
+            let same = notice(at: Double(index), "\(index)")
+            if !some.permits(same) || some.permits(same) { wrong += 1 }
+        }
+        let isForgotten = some.permits(notice(at: 5000, "1"))
+        #expect(wrong == 0 && isForgotten && some.suppressed == 5000)
     }
 }

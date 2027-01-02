@@ -87,7 +87,12 @@ public struct Alert: Codable, Sendable, Equatable {
             message: "[\(sid):\(rev)] \(message ?? "")",
             uid: nil,
             sourceAddress: sourceAddress,
-            destinationAddress: destinationAddress
+            destinationAddress: destinationAddress,
+            connection: Notice.Connection(
+                originatorAddress: sourceAddress, originatorPort: sourcePort ?? 0,
+                responderAddress: destinationAddress, responderPort: destinationPort ?? 0,
+                transport: (transport ?? proto).lowercased()),
+            subject: "\(sid)"
         )
     }
 

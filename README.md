@@ -98,6 +98,8 @@ swift run swiftbeat logs -r capture.pcap --key-log keys.txt --log-dir logs
 
 # Look for attacks: patterns across many events, and content.
 swift run swiftbeat notice -r capture.pcap --policy policy/detect.policy
+# As Zeek's notice.log, without repeating a notice within an hour.
+swift run swiftbeat notice -r capture.pcap --layout zeek
 swift run swiftbeat ids -r capture.pcap -S rules/detect.rules
 
 # A rule can name any protocol that the logs cover, and `pass` rules suppress

@@ -128,11 +128,12 @@ extension EveRecord {
         }
         line.add("event_type", eventType)
         switch payload {
-        case .fileinfo(let fuid, let mimeType, let size, let md5, let sha256):
+        case .fileinfo(let fuid, let mimeType, let size, let md5, let sha256, let sha1):
             line.add("fileinfo") {
                 $0.add("fileid", fuid)
                 $0.add("magic", mimeType)
                 $0.add("md5", md5.isEmpty ? nil : md5)
+                $0.add("sha1", sha1.isEmpty ? nil : sha1)
                 $0.add("sha256", sha256.isEmpty ? nil : sha256)
                 $0.add("size", size)
             }

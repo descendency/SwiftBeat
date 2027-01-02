@@ -63,6 +63,25 @@ extension ZeekLayout {
                 kex_alg:string host_key_alg:string host_key_fingerprint:string
                 """),
             ZeekSchema(
+                "files",
+                """
+                ts:time fuid:string uid:string id.orig_h:addr id.orig_p:port id.resp_h:addr id.resp_p:port
+                source:string depth:count analyzers:set[string] mime_type:string filename:string
+                duration:interval local_orig:bool is_orig:bool seen_bytes:count total_bytes:count
+                missing_bytes:count overflow_bytes:count timedout:bool parent_fuid:string md5:string
+                sha1:string sha256:string extracted:string extracted_cutoff:bool extracted_size:count
+                """),
+            ZeekSchema("weird", "\(connection) name:string addl:string notice:bool peer:string source:string"),
+            ZeekSchema(
+                "notice",
+                """
+                \(connection) fuid:string file_mime_type:string file_desc:string proto:enum note:enum
+                msg:string sub:string src:addr dst:addr p:port n:count peer_descr:string actions:set[enum]
+                email_dest:set[string] suppress_for:interval remote_location.country_code:string
+                remote_location.region:string remote_location.city:string remote_location.latitude:double
+                remote_location.longitude:double
+                """),
+            ZeekSchema(
                 "quic",
                 """
                 \(connection) version:string client_initial_dcid:string client_scid:string

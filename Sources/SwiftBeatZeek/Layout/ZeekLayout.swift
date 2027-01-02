@@ -52,6 +52,8 @@ public struct ZeekLayout: Sendable {
             depths[flow.uid] = nil
             return [connection(flow)]
         case .transaction(let transaction, let time): return rows(for: transaction, time)
+        case .file(let event): return [file(event)]
+        case .weird(let weird): return [Self.weird(weird)]
         default: return nil
         }
     }
@@ -137,6 +139,10 @@ extension ZeekRow {
     mutating func setConnection(ts: Double, uid: String?, originator: FlowEndpoint, responder: FlowEndpoint) {
         set("ts", seconds: ts)
         set("uid", uid)
+        setEndpoints(originator: originator, responder: responder)
+    }
+
+    mutating func setEndpoints(originator: FlowEndpoint, responder: FlowEndpoint) {
         set("id.orig_h", originator.address.description)
         set("id.orig_p", Int(originator.port))
         set("id.resp_h", responder.address.description)

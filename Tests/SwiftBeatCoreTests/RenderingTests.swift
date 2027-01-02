@@ -108,7 +108,7 @@ struct RenderingTests {
                     ja4ts: text())
             default:
                 payload = .fileinfo(
-                    fuid: string(), mimeType: text(), size: number(), md5: string(), sha256: string())
+                    fuid: string(), mimeType: text(), size: number(), md5: string(), sha256: string(), sha1: string())
             }
             let record = EveRecord(
                 timestamp: string(), communityID: text(), sourceIP: string(),
