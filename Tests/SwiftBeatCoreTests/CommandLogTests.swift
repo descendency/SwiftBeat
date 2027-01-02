@@ -160,6 +160,51 @@ struct CommandLogTests {
                 == [.string("ann"), .bool(false)])
         #expect(login(transaction("tacacs", "authentication", "hidden")) == [nil, nil])
         #expect(login(transaction("tacacs", "authorization ann show", "pass-add")) == [nil, nil])
+        func connect(_ answer: String, _ flag: String?, _ isOK: Bool) -> Transaction {
+            var request = transaction("mqtt", "CONNECT me", answer, isOK ? .ok : .error, flag == nil ? [:] : [.mqttUser: "ann"])
+            request.details.add("flag", flag)
+            return request
+        }
+        #expect(login(connect("Connection Accepted", "user", true)) == [.string("ann"), .bool(true)])
+        #expect(login(connect("Not authorized", "user", false)) == [.string("ann"), .bool(false)])
+        #expect(login(connect("Server unavailable", "user", false)) == [nil, nil])
+        #expect(login(connect("Connection Accepted", nil, true)) == [nil, nil])
+        #expect(
+            login(transaction("rfb", "RFB 3.8", "authentication failed", .error, [.rfbSecurity: "VNC Authentication"]))
+                == [.unset, .bool(false)])
+        #expect(login(transaction("rfb", "RFB 3.8", "8x8", [.rfbSecurity: "None"])) == [nil, nil])
+        #expect(login(transaction("irc", "OPER ann ***", "381 Yes")) == [.string("ann"), .bool(true)])
+        #expect(login(transaction("irc", "JOIN #a", "JOIN")) == [nil, nil])
+        #expect(login(transaction("xmpp", "AUTH PLAIN", "not-authorized", .error)) == [.unset, .bool(false)])
+        let radius = { (answer: String) in
+            self.transaction("radius", "Access-Request ann", answer, answer == "Access-Reject" ? .error : .ok, [.radiusUser: "ann"])
+        }
+        #expect(login(radius("Access-Accept")) == [.string("ann"), .bool(true)])
+        #expect(login(radius("Access-Reject")) == [.string("ann"), .bool(false)])
+        #expect(login(radius("Access-Challenge")) == [nil, nil])
+        #expect(login(radius("Accounting-Response")) == [nil, nil])
+    }
+
+    @Test("NTLM over HTTP is one login, and SMB and LDAP tell theirs themselves")
+    func ntlmLogins() {
+        func login(_ transaction: Transaction) -> [PolicyValue?] {
+            let event = events(transaction).first { $0.name == "login_attempt" }
+            return [event?["user"], event?["success"]]
+        }
+        for token in ["NTLMSSP\0\u{1}", "xxNTLMSSP\0\u{1}"] {
+            let header = "Authorization: Negotiate " + Data(token.utf8).base64EncodedString()
+            #expect(login(transaction("http", "GET /", "401", .error, [.httpHeader: header, .httpStatus: "401"])) == [nil, nil])
+        }
+        // Kerberos in the same header.
+        let header = "Authorization: Negotiate YIIB"
+        #expect(login(transaction("http", "GET /", "200", [.httpHeader: header, .httpStatus: "200"])) == [.unset, .bool(true)])
+        for (carrier, expected) in [("http", [.string("ann"), .bool(false)]), ("smb", [nil, nil]), ("ldap", [nil, nil])]
+            as [(String, [PolicyValue?])]
+        {
+            var value = transaction("ntlm", "X\\ann", "refused", .error, [.ntlmUser: "ann"])
+            value.details.add("carrier", carrier)
+            #expect(login(value) == expected)
+        }
     }
 
     @Test("Syslog over UDP and TACACS+ with its secret reach their logs")

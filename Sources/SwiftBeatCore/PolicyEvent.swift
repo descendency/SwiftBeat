@@ -78,11 +78,12 @@ extension PolicyEvent {
             for file in transaction.files {
                 events.append(fileHash(transaction, file: file, ts: ts))
             }
+            events += contentEvents(transaction, ts: ts)
             return events
         }
     }
 
-    private static func endpointFields(
+    static func endpointFields(
         client: Endpoint, server: Endpoint
     ) -> [String: PolicyValue] {
         [
@@ -186,10 +187,51 @@ extension PolicyEvent {
             // Without credentials, a refusal only asks for them.
             guard let name = event.inspectionText(.sipUser) else { return nil }
             (user, success) = (name, !["401", "403", "407"].contains((event.response ?? "").prefix(3)))
+        case "rdp":
+            // Only with the secrets: CredSSP is inside TLS. The client goes on once it worked.
+            guard !event.details["auth"].isEmpty else { return nil }
+            let isRefused = !isOK && ["STATUS_", "ACCESS_", "authorization-", "0x"].contains { (event.response ?? "").hasPrefix($0) }
+            guard isRefused || event.inspectionText(.rdpClientName) != nil else { return nil }
+            (user, success) = (event.inspectionText(.rdpUser), !isRefused)
         case "tacacs":
             guard words.first == "authentication", let answer = event.response, ["pass", "fail"].contains(answer)
             else { return nil }
             (user, success) = (event.inspectionText(.tacacsUser), isOK)
+        case "radius":
+            // A challenge asks for the next step.
+            guard let answer = event.response, ["Access-Accept", "Access-Reject"].contains(answer) else { return nil }
+            (user, success) = (event.inspectionText(.radiusUser), isOK)
+        case "ntlm":
+            // SMB and LDAP raise the event themselves.
+            guard event.details["carrier"] == ["http"] else { return nil }
+            (user, success) = (event.inspectionText(.ntlmUser), isOK)
+        case "mqtt":
+            // Another refusal says nothing about the password.
+            guard words.first == "CONNECT", event.details["flag"].contains(where: { $0 == "user" || $0 == "password" }),
+                isOK || ["Bad user name or password", "Bad User Name or Password", "Not authorized"].contains(event.response)
+            else { return nil }
+            (user, success) = (event.inspectionText(.mqttUser), isOK)
+        case "rfb":
+            guard ["VNC Authentication", "Apple Remote Desktop"].contains(event.inspectionText(.rfbSecurity)) else { return nil }
+            success = isOK
+        case "irc":
+            guard let verb = words.first, ["PASS", "OPER", "AUTHENTICATE"].contains(verb) else { return nil }
+            success = isOK
+            user = verb == "OPER" && words.count > 1 ? words[1] : event.inspectionText(.ircUser)
+        case "xmpp":
+            guard words.first == "AUTH" else { return nil }
+            success = isOK
+        case "telnet", "rlogin":
+            guard words.first == "LOGIN" else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
+        case "ncp":
+            guard event.query?.hasPrefix("BINDERY.") == true, words.first?.hasSuffix("LOGIN") == true else { return nil }
+            (user, success) = (event.inspectionText(.ncpUser), isOK)
+        case "rsh":
+            // Other errors are about the command or the connection.
+            let answer = (event.response ?? "").lowercased()
+            guard isOK || ["denied", "incorrect"].contains(where: answer.contains) else { return nil }
+            (user, success) = (event.inspectionText(.loginUser), isOK)
         default:
             return nil
         }
@@ -211,6 +253,12 @@ extension PolicyEvent {
             .first(where: { $0.prefix(name.count).lowercased() == name })
         else { return nil }
         let parts = line.dropFirst(name.count).split(separator: " ")
+        // NTLM takes several requests, and has a transaction of its own.
+        if parts.count == 2, ["ntlm", "negotiate"].contains(parts[0].lowercased()),
+            Data(base64Encoded: String(parts[1]))?.range(of: Data("NTLMSSP\0".utf8)) != nil
+        {
+            return nil
+        }
         guard parts.count == 2, parts[0].lowercased() == "basic",
             let decoded = Data(base64Encoded: String(parts[1])),
             let colon = decoded.firstIndex(of: UInt8(ascii: ":"))

@@ -76,6 +76,21 @@ extension ZeekLayout {
                 missing_bytes:count overflow_bytes:count timedout:bool parent_fuid:string md5:string
                 sha1:string sha256:string extracted:string extracted_cutoff:bool extracted_size:count
                 """),
+            ZeekSchema(
+                "pe",
+                """
+                ts:time id:string machine:string compile_ts:time os:string subsystem:string is_exe:bool
+                is_64bit:bool uses_aslr:bool uses_dep:bool uses_code_integrity:bool uses_seh:bool
+                has_import_table:bool has_export_table:bool has_cert_table:bool has_debug_data:bool
+                section_names:vector[string]
+                """),
+            ZeekSchema(
+                "ocsp",
+                """
+                ts:time id:string hashAlgorithm:string issuerNameHash:string issuerKeyHash:string
+                serialNumber:string certStatus:string revoketime:time revokereason:string thisUpdate:time
+                nextUpdate:time
+                """),
             ZeekSchema("weird", "\(connection) name:string addl:string notice:bool peer:string source:string"),
             ZeekSchema(
                 "notice",
@@ -173,7 +188,39 @@ extension ZeekLayout {
                 \(connection) version:count mode:count req_code:count sequence:count implementation:count
                 auth_bit:bool err:count data:string
                 """),
+            ZeekSchema(
+                "radius",
+                """
+                \(connection) username:string mac:string framed_addr:addr tunnel_client:string
+                connect_info:string reply_msg:string result:string ttl:interval
+                """),
+            ZeekSchema(
+                "ntlm",
+                """
+                \(connection) username:string hostname:string domainname:string server_nb_computer_name:string
+                server_dns_computer_name:string server_tree_name:string success:bool
+                """),
+            ZeekSchema(
+                "snmp",
+                """
+                \(connection) duration:interval version:string community:string get_requests:count
+                get_bulk_requests:count get_responses:count set_requests:count display_string:string
+                up_since:time
+                """),
+            ZeekSchema(
+                "rdp",
+                """
+                \(connection) cookie:string result:string security_protocol:string
+                client_channels:vector[string] keyboard_layout:string client_build:string client_name:string
+                client_dig_product_id:string desktop_width:count desktop_height:count
+                requested_color_depth:string cert_type:string cert_count:count cert_permanent:bool
+                encryption_level:string encryption_method:string
+                """),
             ZeekSchema("modbus", "\(connection) tid:count unit:count func:string pdu_type:string exception:string"),
+            ZeekSchema("dnp3", "\(connection) fc_request:string fc_reply:string iin:count"),
+            ZeekSchema("known_modbus", "ts:time host:addr device_type:enum"),
+            ZeekSchema(
+                "modbus_register_change", "\(connection) register:count old_val:count new_val:count delta:interval"),
             ZeekSchema("syslog", "\(connection) proto:enum facility:string severity:string message:string"),
             ZeekSchema(
                 "websocket",
@@ -181,6 +228,37 @@ extension ZeekLayout {
                 \(connection) host:string uri:string user_agent:string subprotocol:string
                 client_protocols:vector[string] server_extensions:vector[string]
                 client_extensions:vector[string]
+                """),
+            ZeekSchema(
+                "mqtt_connect",
+                """
+                \(connection) proto_name:string proto_version:string client_id:string connect_status:string
+                will_topic:string will_payload:string
+                """),
+            ZeekSchema(
+                "mqtt_publish",
+                """
+                \(connection) from_client:bool retain:bool qos:string status:string topic:string payload:string
+                payload_len:count
+                """),
+            ZeekSchema(
+                "mqtt_subscribe",
+                """
+                \(connection) action:enum topics:vector[string] qos_levels:vector[count] granted_qos_level:count
+                ack:bool
+                """),
+            ZeekSchema(
+                "rfb",
+                """
+                \(connection) client_major_version:string client_minor_version:string server_major_version:string
+                server_minor_version:string authentication_method:string auth:bool share_flag:bool
+                desktop_name:string width:count height:count
+                """),
+            ZeekSchema(
+                "irc",
+                """
+                \(connection) nick:string user:string command:string value:string addl:string dcc_file_name:string
+                dcc_file_size:count dcc_mime_type:string fuid:string
                 """),
             ZeekSchema("smb_files", "\(connection) \(smbFile)"),
             ZeekSchema(

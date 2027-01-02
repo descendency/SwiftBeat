@@ -195,7 +195,7 @@ struct ZeekSessionTests {
     @Test("Databases, clocks and machines")
     func services() throws {
         var layout = ZeekLayout()
-        let out = try rows(
+        let all = try rows(
             [
                 event("mysql", facts: ["command=3|argument=select 1|rows=1"]),
                 event("redis", facts: ["argument=SET|argument=k|argument=v|reply=OK"]),
@@ -204,11 +204,136 @@ struct ZeekSessionTests {
                 event("ntp", facts: ["kind=time|version=4|mode=4|stratum=1|reference=GPS|referenceNumber=1196446464"]),
                 event("pgsql", facts: ["frontend=simple_query|argument=x|backend=error|rows=0"], status: .error),
             ], &layout)
+        #expect(all.compactMap { $0["device_type"] } == ["Known::MODBUS_MASTER", "Known::MODBUS_SLAVE"])
+        let out = all.filter { $0["device_type"] == nil }
         #expect(out[0]["cmd"] == "query" && out[0]["rows"] == "0" && out[0]["success"] == "T")
         #expect(out[1]["cmd.key"] == "k" && out[1]["cmd.value"] == "v" && out[1]["reply.value"] == "OK")
         #expect(out[2]["func"] == "WRITE_SINGLE_REGISTER" && out[3]["func"] == "WRITE_SINGLE_REGISTER_EXCEPTION")
         #expect(out[3]["exception"] == "ILLEGAL_DATA_ADDRESS" && out[4]["ref_id"]?.hasPrefix("GPS") == true)
         #expect(out[5]["success"] == "F" && out[5]["rows"] == nil && out.count == 6)
+    }
+
+    @Test("radius.log has one line for each login, with its challenges")
+    func radius() throws {
+        var layout = ZeekLayout()
+        let first = "kind=Access-Request|user=ann|station=00-10-A4-23-19-C0|connectInfo=54"
+        let out = try rows(
+            [
+                event("radius", facts: [first, "kind=Access-Challenge|address=10.1.1.1|message=Code?"], at: 1),
+                event("radius", facts: ["kind=Access-Request|user=other", "kind=Access-Accept|address=10.2.2.2"], at: 3),
+                // Sent before the one that got an answer.
+                event("radius", facts: [first], status: .unanswered, at: 1),
+                event("radius", facts: ["kind=Access-Request|user=eve|station=555", "kind=Access-Reject"], status: .error, at: 5),
+                event("radius", facts: ["kind=Accounting-Request|user=ann", "kind=Accounting-Response"], at: 6),
+                event("radius", facts: ["kind=Access-Request|user=bob"], status: .unanswered, at: 7),
+            ], &layout)
+        #expect(out.map { $0["username"] } == ["ann", "eve"] && out.map { $0["result"] } == ["success", "failed"])
+        #expect(out[0]["mac"] == "00:10:a4:23:19:c0" && out[0]["framed_addr"] == "10.1.1.1" && out[0]["reply_msg"] == "Code?")
+        #expect(out[0]["ts"] == "101.000000" && out[0]["ttl"] == "2.000000" && out[0]["connect_info"] == "54")
+        #expect(out[1]["mac"] == "(empty)")
+        #expect(out[1]["ttl"] == nil)
+        let rest = try layout.finish().map(columns)
+        #expect(rest.map { $0["username"] } == ["bob"] && rest[0]["result"] == "unknown" && layout.finish().isEmpty)
+    }
+
+    @Test("snmp.log has one line for each connection, with the community")
+    func snmp() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("snmp", facts: [
+                    "kind=GetRequest|version=2c|community=s3cret|bindings=2",
+                    "kind=Response|version=2c|community=s3cret|bindings=2|description=Router|uptime=500",
+                ], at: 10),
+                event("snmp", facts: ["kind=GetBulkRequest|version=2c|community=s3cret|bindings=1"], status: .unanswered, at: 12),
+                event("snmp", facts: ["kind=GetNextRequest|version=2c|community=s3cret|bindings=3"], status: .unanswered, at: 9),
+                event("snmp", facts: ["kind=encrypted|version=3|community="], at: 9, uid: "C2"),
+                event("snmp", facts: ["kind=Report|version=3|community=ann|bindings=1"], at: 10, uid: "C2"),
+            ], &layout)
+        #expect(out.isEmpty)
+        let rest = try layout.finish().map(columns)
+        #expect(rest.count == 2 && rest[0]["community"] == "s3cret" && rest[0]["version"] == "2c")
+        #expect(rest[0]["get_requests"] == "5" && rest[0]["get_bulk_requests"] == "1" && rest[0]["get_responses"] == "2")
+        #expect(rest[0]["set_requests"] == "0" && rest[0]["display_string"] == "Router" && rest[0]["up_since"] == "105.000000")
+        #expect(rest[0]["ts"] == "109.000000" && rest[0]["duration"] == "3.000000")
+        #expect(rest[1]["community"] == "ann" && rest[1]["get_requests"] == "0" && rest[1]["version"] == "3")
+    }
+
+    @Test("ntlm.log tells who logged in where")
+    func ntlm() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("ntlm", facts: ["user=ann|domain=CORP|serverComputer=FILES|serverDNSName=files.test|isAccepted=T"]),
+                event("ntlm", facts: ["workstation=PC1"], status: .unanswered),
+            ], &layout)
+        #expect(out[0]["username"] == "ann" && out[0]["domainname"] == "CORP" && out[0]["success"] == "T")
+        #expect(out[0]["server_dns_computer_name"] == "files.test" && out[0]["server_nb_computer_name"] == "FILES")
+        #expect(out[1]["hostname"] == "PC1" && out[1]["success"] == nil && out[1]["username"] == nil)
+        #expect(ZeekLayout.withNTLMFirst(["smb", "ntlm"]) == ["ntlm", "smb"])
+        #expect(ZeekLayout.withNTLMFirst(["ssl", "ldap", "ntlm"]) == ["ssl", "ntlm", "ldap"])
+        #expect(ZeekLayout.withNTLMFirst(["http", "ntlm"]) == ["http"] && ZeekLayout.withNTLMFirst(["dns"]) == ["dns"])
+    }
+
+    @Test("MQTT has three logs, and RFB one")
+    func messages() throws {
+        var layout = ZeekLayout()
+        let out = try rows(
+            [
+                event("mqtt", facts: ["kind=connect|protocol=MQTT|version=4|clientID=me|returnCode=5"], status: .error),
+                event("mqtt", facts: ["kind=connect|protocol=MQTT|version=4|clientID=me"], status: .unanswered),
+                event(
+                    "mqtt", facts: ["kind=connect|protocol=MQTT|version=6|clientID=|willTopic=t|returnCode=9"],
+                    buffers: [.mqttPayload: "gone"]),
+                event(
+                    "mqtt", facts: ["kind=publish|topic=a,b|qos=2|retain=T|size=200"],
+                    buffers: [.mqttPayload: String(repeating: "x", count: 200)], status: .unanswered),
+                event("mqtt", facts: ["kind=subscribe|topic=a/#|topic=b|qos=1|qos=0|granted=128"], status: .error),
+                event("mqtt", facts: ["kind=unsubscribe|topic=b"], status: .unanswered), event("mqtt", "PINGREQ"),
+                event(
+                    "rfb",
+                    facts: ["clientVersion=003.003|serverVersion=003.889|security=33|auth=F|share=T|width=8|height=9"]),
+                event("rfb", facts: ["serverVersion=003.008|security=2"], status: .unanswered),
+            ], &layout)
+        #expect(out.count == 7)
+        #expect(out[0]["connect_status"] == "Refused: not authorized" && out[0]["proto_version"] == "3.1.1")
+        #expect(out[1]["connect_status"] == "unknown-return-code-9" && out[1]["proto_version"] == "unknown-version-6")
+        #expect(out[1]["client_id"] == "(empty)" && out[1]["will_payload"] == "gone")
+        #expect(out[2]["status"] == "incomplete_qos" && out[2]["qos"] == "exactly once" && out[2]["retain"] == "T")
+        #expect(out[2]["payload"]?.count == 100 && out[2]["payload_len"] == "200" && out[2]["from_client"] == "T")
+        #expect(out[3]["topics"] == "a/#,b" && out[3]["qos_levels"] == "1,0" && out[3]["granted_qos_level"] == "128")
+        #expect(out[4]["action"] == "MQTT::UNSUBSCRIBE" && out[4]["ack"] == "F" && out[4]["qos_levels"] == nil)
+        #expect(out[5]["authentication_method"] == "RealVNC" && out[5]["server_minor_version"] == "889")
+        #expect(out[5]["desktop_name"] == "(empty)" && out[5]["share_flag"] == "T" && out[5]["auth"] == "F")
+        #expect(out[6]["width"] == nil && out[6]["client_major_version"] == nil)
+        // Bytes that are not text.
+        var row = ZeekRow(log: "rfb")
+        row.set("desktop_name", bytes: [0, 0xBF, 0x41, 0x5C])
+        #expect(try columns(row)["desktop_name"] == "\\x00\\xbfA\\x5c")
+    }
+
+    @Test("irc.log has the files of a talk, and hides the keys of channels")
+    func talk() throws {
+        var layout = ZeekLayout()
+        let offer = "command=DCC|kind=SEND|size=9|nick=ann|user=a"
+        let out = try rows(
+            [
+                event("irc", facts: ["command=NICK|value=ann"]),
+                event("irc", facts: ["command=USER|value=a|nick=ann|parameter=h|parameter=s|parameter=Ann B C"]),
+                event("irc", facts: ["command=JOIN|value=#x|nick=ann|user=a|hasKey=T"]),
+                event("irc", facts: ["command=JOIN|value=#y|nick=ann|user=a"], at: 1), event("irc", "WHOIS bob"),
+                event("irc", facts: [offer], at: 2), event("irc", facts: ["command=NICK|value=eve|nick=ann|user=a"], at: 9),
+                event(
+                    "irc-dcc-data", facts: ["size=9"], buffers: [.ircControlUID: "C1"], files: [file("F7", "IRC_DATA")],
+                    at: 3, uid: "C2"),
+                event("irc-dcc-data", files: [file("F8", "IRC_DATA")], uid: "C3"),
+            ], &layout)
+        #expect(out.map { $0["command"] } == ["NICK", "USER", "JOIN", "JOIN", "NICK", "DCC"])
+        #expect(out[0]["nick"] == nil && out[1]["nick"] == "ann" && out[1]["addl"] == "h s AnnB C ")
+        #expect(out[2]["addl"] == " with channel key: '<hidden>'" && out[3]["addl"] == "(empty)")
+        let last = try #require(out.last)
+        #expect(last["value"] == "#y" && last["ts"] == "102.000000" && last["uid"] == "C1" && last["fuid"] == "F7")
+        #expect(last["dcc_file_size"] == "9" && last["dcc_mime_type"] == "text/plain")
     }
 
     @Test("files.log says what was saved")

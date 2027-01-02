@@ -11,7 +11,7 @@ struct Notices: AsyncParsableCommand {
         discussion: """
             Runs one connection-aware pass, converts the event stream into
             semantic policy events (http_request, dns_request,
-            ssl_established, ssh_established, login_attempt, file_hash,
+            ssl_established, ssh_established, login_attempt, file_hash, file_pe, ocsp_status,
             smb_request and others, connection_state_remove), and applies either the built-in
             handlers or a policy script loaded via --policy. Optionally
             loads a Zeek-style intel feed via --intel. Notices print as TSV,

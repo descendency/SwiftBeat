@@ -12,8 +12,17 @@ public enum ZeekValue: Sendable, Hashable {
     case list([String])
     /// A vector of intervals.
     case intervals([Double])
+    /// A vector of counts.
+    case counts([Int])
+    /// A text that is not UTF-8. Its other bytes are escaped.
+    case bytes([UInt8])
 
     var text: String? { if case .text(let text) = self { text } else { nil } }
+    var seconds: Double? { if case .seconds(let seconds) = self { seconds } else { nil } }
+
+    private static func escaped(_ bytes: [UInt8]) -> String {
+        bytes.map { 0x20..<0x7F ~= $0 && $0 != 0x5C ? String(UnicodeScalar($0)) : String(format: "\\x%02x", $0) }.joined()
+    }
 
     fileprivate func append(to line: inout TSVLine) {
         switch self {
@@ -23,6 +32,8 @@ public enum ZeekValue: Sendable, Hashable {
         case .bool(let value): line.add(verbatim: value ? "T" : "F")
         case .list(let list): list.isEmpty ? line.add("") : line.add(list)
         case .intervals(let list): list.isEmpty ? line.add("") : line.add(seconds: list)
+        case .counts(let list): list.isEmpty ? line.add("") : line.add(list.map(String.init))
+        case .bytes(let bytes): line.add(verbatim: Self.escaped(bytes))
         }
     }
 }
@@ -37,6 +48,8 @@ extension ZeekValue: Encodable {
         case .bool(let value): try container.encode(value)
         case .list(let list): try container.encode(list)
         case .intervals(let list): try container.encode(list)
+        case .counts(let list): try container.encode(list)
+        case .bytes(let bytes): try container.encode(String(decoding: bytes, as: UTF8.self))
         }
     }
 }
@@ -95,6 +108,11 @@ public struct ZeekRow: Sendable, Hashable, Encodable {
     mutating func set(_ name: String, seconds: Double?) { values[name] = seconds.map(ZeekValue.seconds) }
     /// Leaves the column unset if the list is empty.
     mutating func set(_ name: String, list: [String]) { values[name] = list.isEmpty ? nil : .list(list) }
+
+    mutating func set(_ name: String, bytes: [UInt8]) {
+        let text = String(decoding: bytes, as: UTF8.self)
+        values[name] = text.utf8.elementsEqual(bytes) ? .text(text) : .bytes(bytes)
+    }
 
     /// The record as a line with the columns of `schema`.
     public func line(_ schema: ZeekSchema) -> String {

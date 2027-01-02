@@ -6,6 +6,47 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.47.0] - 2027-01-02
+
+### Added
+- `logs` writes `telnet.log`, `rlogin.log` and `rsh.log` with the logins of remote shells, and `portmapper.log`,
+  `mount.log`, `nfs.log` and `rpc.log` with the calls of ONC RPC over TCP and UDP. Each has a policy
+  event, and rules can name these protocols.
+- `dns.log` has the names of NetBIOS (UDP 137). `logs` writes `netbios.log` for its datagrams and sessions, `ident.log`,
+  `finger.log`, `gnutella.log`, `ncp.log`, `bittorrent.log` for peers and the distributed hash table, and
+  `bittorrent_tracker.log` for trackers over HTTP. Each has a policy event, and rules can name these protocols.
+- Remote desktops: `rdp.log` with the cookie, the protection that the server picks or why it refuses, the
+  client and the encryption, in both layouts, and `rdpeudp.log` for RDP over UDP. Connections that
+  switch to TLS or CredSSP are in `ssl.log` and `x509.log` as well, and with `--key-log` `rdp.log` has the
+  client and the user inside. The policy events are `rdp_request` and `rdpeudp_request`, and
+  `login_attempt` if the secrets show the login. Rules can name `rdp`.
+- MQTT, RFB (VNC), IRC and XMPP: `mqtt.log`, `rfb.log`, `irc.log` and `xmpp.log`, events for policies, and rules with these
+  protocols. `irc_dcc_data.log` has the files that IRC clients send to each other.
+- `--layout zeek` writes `mqtt_connect`, `mqtt_publish`, `mqtt_subscribe`, `rfb` and `irc` as Zeek does.
+- `pe.log`: the headers of Windows programs in files of every protocol, with machine, compile time,
+  protections, tables and sections. The policy event is `file_pe`.
+- `ocsp.log`: questions whether certificates were revoked and their answers, over HTTP or stapled to a TLS or
+  QUIC handshake. The policy event is `ocsp_status`.
+- `logs --layout zeek` writes `pe.log` and `ocsp.log` with Zeek's columns, and lists stapled answers in `files.log`.
+- `dnp3.log` for DNP3 over TCP and UDP, which control centers of power and water networks speak, with
+  the objects, indications, commands and files of each request in `details`. Policies get `dnp3_request`, and rules
+  can name `dnp3`. With `--layout zeek` the log has Zeek's columns.
+- `known_modbus.log` and `modbus_register_change.log` with `--layout zeek`: the hosts that speak
+  Modbus, and the holding registers whose values changed between two reads.
+- `radius.log`, `snmp.log` and `ntlm.log`, with Zeek's columns in Zeek's layout. `ntlm.log` has the
+  logins inside SMB, HTTP and LDAP. SwiftBeat's own layout hides an SNMP community unless it is
+  `public` or `private`. Zeek's layout shows it, as Zeek does.
+- Policy events `radius_request`, `snmp_request` and `ntlm_request`, and rules for the protocols `radius`, `snmp` and `ntlm`.
+- `login_attempt` covers Telnet, rlogin, rsh, NCP, MQTT, VNC, IRC, XMPP, RADIUS, and logins with NTLM over HTTP.
+
+### Changed
+- Uses SwiftFlow 0.22 and SwiftPacket 0.12.
+- **Breaking:** `service` of `conn.log` and `connection_state_remove` has `ntlm` besides the protocol with the login, such as `smb,ntlm`.
+
+### Fixed
+- A login with NTLM over HTTP no longer raises `login_attempt` for each of its requests. The first,
+  which the server always answers with 401, counted as a failed login.
+
 ## [0.46.0] - 2027-01-02
 
 ### Added

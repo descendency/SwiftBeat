@@ -66,7 +66,7 @@ public final class LogSet: @unchecked Sendable {
         }
         let wantsHeader = format == .tsv
         let names = ["conn", "http", "dns", "ssl", "x509", "ssh", "quic", "weird", "files", "netflow", "sflow", "sflow_counters"]
-            + ProtocolLog.allCases.map(\.rawValue) + (layout == .zeek ? ZeekLayout.additionalLogs : [])
+            + ["pe", "ocsp"] + ProtocolLog.allCases.map(\.rawValue) + (layout == .zeek ? ZeekLayout.additionalLogs : [])
         writers = Dictionary(uniqueKeysWithValues: names.map { name in
             guard wantsHeader else { return (name, LogFileWriter(path: path(name), header: nil)) }
             guard layout == .zeek, let schema = ZeekLayout.schema(of: name) else {

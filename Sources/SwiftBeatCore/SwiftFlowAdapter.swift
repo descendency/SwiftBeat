@@ -98,6 +98,7 @@ extension TransactionEvent {
         self.certificates = tx.certificates
         self.dnsAnswers = tx.dnsAnswers
         self.files = tx.files
+        self.ocsp = tx.ocsp
         self.details = tx.details
     }
 }

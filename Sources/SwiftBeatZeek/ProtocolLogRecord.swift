@@ -11,6 +11,23 @@ import SwiftFlowCore
 public enum ProtocolLog: String, Sendable, CaseIterable {
     case smtp, imap, pop3, ftp, smb, kerberos, ldap, mysql, postgresql, redis
     case sip, dhcp, ntp, syslog, coap, modbus, bgp, tacacs
+    case radius, snmp
+    /// The logins inside SMB, HTTP and LDAP.
+    case ntlm
+    case dnp3
+    case mqtt, rfb, irc, xmpp
+    /// The files that IRC clients send to each other.
+    case ircData = "irc_dcc_data"
+    /// Remote desktops, and their connections over UDP.
+    case rdp, rdpeudp
+    case telnet, rlogin, rsh
+    /// ONC RPC, with `rpc` for the programs without a log of their own.
+    case portmapper, mount, nfs, rpc
+    /// Datagrams and sessions. The names are in `dns`.
+    case netbios
+    case ident, finger, gnutella, ncp
+    case bittorrent
+    case bittorrentTracker = "bittorrent_tracker"
     /// Messages of WebSocket connections.
     case websocket
     /// The file or listing of each data connection of FTP.
@@ -26,9 +43,11 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
         case "krb5": self = .kerberos
         case "pgsql": self = .postgresql
         case "ftp-data": self = .ftpData
+        case "irc-dcc-data": self = .ircData
         case "ssh-auth": self = .sshAuth
         case "ssh-channel": self = .sshChannel
         case "ssh-forward": self = .sshForward
+        case "bittorrent-tracker": self = .bittorrentTracker
         default: self.init(rawValue: transactionType)
         }
     }
@@ -79,6 +98,13 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
             ]
         case .coap: [("host", .coapHost), ("content_format", .coapContentFormat)]
         case .modbus: [("function", .modbusFunction), ("unit", .modbusUnit)]
+        case .dnp3: [("function", .dnp3Function), ("master", .dnp3Master), ("outstation", .dnp3Outstation)]
+        case .rdp:
+            [
+                ("cookie", .rdpCookie), ("security", .rdpSecurity), ("client_name", .rdpClientName),
+                ("client_build", .rdpClientBuild), ("encryption", .rdpEncryption), ("user", .rdpUser),
+            ]
+        case .rdpeudp: []
         case .bgp: [("as", .bgpAS), ("peer_as", .bgpPeerAS), ("reason", .bgpReason)]
         case .ftpData: [("arg", .ftpFilename)]
         case .tacacs:
@@ -86,6 +112,46 @@ public enum ProtocolLog: String, Sendable, CaseIterable {
                 ("user", .tacacsUser), ("port", .tacacsPort), ("remote_addr", .tacacsRemoteAddress),
                 ("command", .tacacsCommand), ("message", .tacacsMessage),
             ]
+        case .radius:
+            [
+                ("user", .radiusUser), ("station", .radiusStation), ("framed_addr", .radiusAddress),
+                ("tunnel_client", .radiusTunnel), ("connect_info", .radiusConnectInfo), ("reply_msg", .radiusMessage),
+                ("nas", .radiusNAS), ("session", .radiusSession),
+            ]
+        case .snmp:
+            [
+                ("version", .snmpVersion), ("community", .snmpCommunity), ("user", .snmpUser),
+                ("operation", .snmpOperation), ("object", .snmpObject), ("display_string", .snmpDescription),
+            ]
+        case .ntlm:
+            [
+                ("user", .ntlmUser), ("domain", .ntlmDomain), ("host", .ntlmWorkstation),
+                ("target", .ntlmTargetName), ("server", .ntlmServer),
+            ]
+        case .mqtt: [("client_id", .mqttClientID), ("user", .mqttUser), ("version", .mqttVersion), ("topic", .mqttTopic)]
+        case .rfb:
+            [
+                ("client_version", .rfbClientVersion), ("server_version", .rfbServerVersion),
+                ("security", .rfbSecurity), ("desktop", .rfbDesktop),
+            ]
+        case .irc:
+            [
+                ("command", .ircCommand), ("nick", .ircNick), ("user", .ircUser), ("target", .ircTarget),
+                ("arg", .ircFilename), ("data_channel", .ircDataEndpoint),
+            ]
+        case .xmpp: [("from", .xmppFrom), ("to", .xmppTo)]
+        case .ircData: [("arg", .ircFilename)]
+        case .telnet: [("user", .loginUser), ("terminal", .loginTerminal)]
+        case .rlogin: [("user", .loginUser), ("client_user", .loginClientUser), ("terminal", .loginTerminal)]
+        case .rsh: [("user", .loginUser), ("client_user", .loginClientUser), ("command", .loginCommand)]
+        case .portmapper, .rpc: [("version", .rpcVersion), ("program", .rpcProgram), ("user", .rpcUser), ("host", .rpcHost)]
+        case .netbios: [("source", .netbiosSource), ("destination", .netbiosDestination)]
+        case .ident: [("user", .identUser), ("system", .identSystem)]
+        case .finger: [("user", .fingerUser), ("host", .fingerHost)]
+        case .bittorrent, .bittorrentTracker: [("info_hash", .bitTorrentHash), ("peer", .bitTorrentPeer), ("client", .bitTorrentClient)]
+        case .gnutella: [("user_agent", .gnutellaAgent), ("search", .gnutellaQuery)]
+        case .ncp: [("function", .ncpFunction), ("user", .ncpUser)]
+        case .mount, .nfs: [("version", .rpcVersion), ("path", .rpcPath), ("user", .rpcUser), ("host", .rpcHost)]
         case .imap, .pop3, .redis, .websocket, .sshAuth, .sshChannel, .sshForward, .sftp: []
         }
     }
